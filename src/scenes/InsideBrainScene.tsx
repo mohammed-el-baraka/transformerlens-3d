@@ -12,6 +12,7 @@ import {
   type TokenAnalysis,
 } from '../data/transformerEngine';
 import { SCENE_THEMES, type ThemeMode } from '../theme';
+import type { TranslationBundle } from '../i18n';
 import type { BrainStep } from './SceneEnvironment';
 
 interface InsideBrainSceneProps {
@@ -24,6 +25,7 @@ interface InsideBrainSceneProps {
   showPosWaves: boolean;
   eli12: boolean;
   theme: ThemeMode;
+  t: TranslationBundle;
   onSelectToken: (idx: number) => void;
   onHoverToken: (idx: number | null) => void;
 }
@@ -217,6 +219,7 @@ function AnimatedTokenNode({
   showPosWaves,
   eli12,
   theme,
+  t,
   onSelect,
   onHover,
 }: {
@@ -230,6 +233,7 @@ function AnimatedTokenNode({
   showPosWaves: boolean;
   eli12: boolean;
   theme: ThemeMode;
+  t: TranslationBundle;
   onSelect: () => void;
   onHover: (hovered: boolean) => void;
 }) {
@@ -435,7 +439,7 @@ function AnimatedTokenNode({
                   : 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200'
               }`}
             >
-              {eli12 ? 'Q · Asks Clue' : 'QUERY (Q)'}
+              {eli12 ? t.brain.queryBadgeEli12 : t.brain.queryBadge}
             </div>
           )}
 
@@ -461,11 +465,13 @@ function EmbeddingSpaceBackdrop({
   focusIndex,
   eli12,
   theme,
+  t,
 }: {
   analysis: SentenceAnalysis;
   focusIndex: number;
   eli12: boolean;
   theme: ThemeMode;
+  t: TranslationBundle;
 }) {
   const palette = SCENE_THEMES[theme];
   const isLight = theme === 'light';
@@ -532,17 +538,17 @@ function EmbeddingSpaceBackdrop({
 
       <Html position={[5.8, 0, 0]} center style={{ pointerEvents: 'none' }}>
         <span className="font-mono text-[9px] uppercase tracking-widest text-slate-500">
-          {eli12 ? 'Who / Power →' : 'X · Authority'}
+          {eli12 ? t.brain.axes.xEli12 : t.brain.axes.x}
         </span>
       </Html>
       <Html position={[0, 4.1, 0]} center style={{ pointerEvents: 'none' }}>
         <span className="font-mono text-[9px] uppercase tracking-widest text-slate-500">
-          {eli12 ? '↑ Descriptions & Places' : 'Y · Context'}
+          {eli12 ? t.brain.axes.yEli12 : t.brain.axes.y}
         </span>
       </Html>
       <Html position={[0, 0, 5.2]} center style={{ pointerEvents: 'none' }}>
         <span className="font-mono text-[9px] uppercase tracking-widest text-slate-500">
-          {eli12 ? 'Actions →' : 'Z · Motion'}
+          {eli12 ? t.brain.axes.zEli12 : t.brain.axes.z}
         </span>
       </Html>
 
@@ -575,7 +581,9 @@ function EmbeddingSpaceBackdrop({
                 color: isLight ? '#1e293b' : cluster.color,
               }}
             >
-              {eli12 ? cluster.eli12Label : cluster.label}
+              {eli12
+                ? t.brain.clusters[cluster.id].eli12
+                : t.brain.clusters[cluster.id].label}
             </div>
           </Html>
         </group>
@@ -608,6 +616,7 @@ export function InsideBrainScene({
   showPosWaves,
   eli12,
   theme,
+  t,
   onSelectToken,
   onHoverToken,
 }: InsideBrainSceneProps) {
@@ -736,6 +745,7 @@ export function InsideBrainScene({
           focusIndex={focusIdx}
           eli12={eli12}
           theme={theme}
+          t={t}
         />
       )}
 
@@ -777,6 +787,7 @@ export function InsideBrainScene({
           showPosWaves={showPosWaves}
           eli12={eli12}
           theme={theme}
+          t={t}
           onSelect={() => onSelectToken(idx)}
           onHover={(h) => onHoverToken(h ? idx : null)}
         />

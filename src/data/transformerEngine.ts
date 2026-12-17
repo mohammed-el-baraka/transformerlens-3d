@@ -335,7 +335,10 @@ export function tokenizeText(raw: string): Array<{ text: string; isSubword: bool
   const cleaned = raw.trim().replace(/\s+/g, ' ');
   if (!cleaned) return [];
 
-  const roughPieces = cleaned.match(/[A-Za-z]+(?:'[A-Za-z]+)?|\d+|[.,!?;:]/g) ?? [];
+  const roughPieces =
+    cleaned.match(
+      /[\u4e00-\u9fff]{1,2}|[\p{L}\p{N}]+(?:['’][\p{L}]+)?|[.,!?;:،؟。！？]/gu
+    ) ?? [];
   const tokens: Array<{ text: string; isSubword: boolean }> = [];
 
   for (const piece of roughPieces) {

@@ -7,6 +7,7 @@ import {
   type RnnRaceScenario,
 } from '../data/rnnPresets';
 import { SCENE_THEMES, type ThemeMode } from '../theme';
+import { formatTemplate, type TranslationBundle } from '../i18n';
 import type { RnnViewMode } from './SceneEnvironment';
 
 interface RnnVsTransformerSceneProps {
@@ -16,6 +17,7 @@ interface RnnVsTransformerSceneProps {
   hasStarted: boolean;
   eli12: boolean;
   theme: ThemeMode;
+  t: TranslationBundle;
 }
 
 function AttentionBeamArc({
@@ -130,6 +132,7 @@ export function RnnVsTransformerScene({
   hasStarted,
   eli12,
   theme,
+  t,
 }: RnnVsTransformerSceneProps) {
   const palette = SCENE_THEMES[theme];
   const isLight = theme === 'light';
@@ -232,7 +235,7 @@ export function RnnVsTransformerScene({
             >
               <span className="h-2 w-2 rounded-full bg-rose-500" />
               <span className="font-display text-[11px] font-semibold">
-                {eli12 ? 'Old Way: RNN (1 Word at a Time)' : 'RNN · Sequential'}
+                {eli12 ? t.race.rnnTrackLabelEli12 : t.race.rnnTrackLabel}
               </span>
             </div>
           </Html>
@@ -363,7 +366,7 @@ export function RnnVsTransformerScene({
                 >
                   <div className="flex items-center justify-between text-[10px] font-mono">
                     <span className={isLight ? 'text-slate-500 truncate' : 'text-slate-400 truncate'}>
-                      "{words[scenario.sourceIndex]}" mem
+                      "{words[scenario.sourceIndex]}" {t.race.memSuffix}
                     </span>
                     <span
                       className={
@@ -433,8 +436,13 @@ export function RnnVsTransformerScene({
               }`}
             >
               {eli12
-                ? `Barely remembers "${words[scenario.sourceIndex]}" (${Math.round(memoryRetention * 100)}%)`
-                : `Memory faded · ${Math.round(memoryRetention * 100)}% retained`}
+                ? formatTemplate(t.race.fadedBadgeEli12, {
+                    word: words[scenario.sourceIndex],
+                    pct: Math.round(memoryRetention * 100),
+                  })
+                : formatTemplate(t.race.fadedBadge, {
+                    pct: Math.round(memoryRetention * 100),
+                  })}
             </div>
           </Html>
         </group>
@@ -457,7 +465,7 @@ export function RnnVsTransformerScene({
             >
               <span className="h-2 w-2 rounded-full bg-sky-500" />
               <span className="font-display text-[11px] font-semibold">
-                {eli12 ? 'New Way: Transformer (All at Once!)' : 'Transformer · Parallel'}
+                {eli12 ? t.race.tfTrackLabelEli12 : t.race.tfTrackLabel}
               </span>
             </div>
           </Html>
@@ -625,7 +633,7 @@ export function RnnVsTransformerScene({
                   isLight ? 'bg-sky-100 text-sky-700' : 'bg-cyan-500/20 text-cyan-300'
                 }`}
               >
-                {eli12 ? 'Instant · 0% forgotten' : 'Step 1 · 96% direct'}
+                {eli12 ? t.race.instantBadgeEli12 : t.race.instantBadge}
               </span>
             </div>
           </Html>

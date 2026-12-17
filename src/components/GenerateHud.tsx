@@ -14,6 +14,7 @@ import {
   type GenerationPrompt,
 } from '../data/generationEngine';
 import type { ThemeMode } from '../theme';
+import { formatTemplate, type TranslationBundle } from '../i18n';
 import { TermTooltip } from './GlossaryTooltip';
 
 export interface GeneratedTokenEntry {
@@ -34,6 +35,7 @@ interface GenerateHudProps {
   autoGenerate: boolean;
   eli12: boolean;
   theme: ThemeMode;
+  t: TranslationBundle;
   onSelectPrompt: (prompt: GenerationPrompt) => void;
   onChangeTemperature: (t: number) => void;
   onChangeTopP: (p: number) => void;
@@ -41,6 +43,15 @@ interface GenerateHudProps {
   onToggleAuto: () => void;
   onUndo: () => void;
   onReset: () => void;
+}
+
+type PromptKey = 'robot' | 'wizard' | 'trophy' | 'mars';
+
+function getPromptTitle(t: TranslationBundle, p: GenerationPrompt): string {
+  if (p.id === 'robot' || p.id === 'wizard' || p.id === 'trophy' || p.id === 'mars') {
+    return t.generate.prompts[p.id as PromptKey];
+  }
+  return p.title;
 }
 
 export function GenerateHud({
@@ -55,6 +66,7 @@ export function GenerateHud({
   autoGenerate,
   eli12,
   theme,
+  t,
   onSelectPrompt,
   onChangeTemperature,
   onChangeTopP,
@@ -82,30 +94,55 @@ export function GenerateHud({
   const takeaway =
     temperature <= 0.35
       ? eli12
-        ? `Cold temperature (${temperature.toFixed(2)}) makes "${topCandidate.token}" take ${Math.round(topCandidate.rawProb * 100)}% of the pie—predictable and safe.`
-        : `Low temperature (${temperature.toFixed(2)}) sharpens Softmax: "${topCandidate.token}" dominates at ${(topCandidate.rawProb * 100).toFixed(1)}%.`
+        ? formatTemplate(t.generate.takeawayColdEli12, {
+            temp: temperature.toFixed(2),
+            token: topCandidate.token,
+            pct: Math.round(topCandidate.rawProb * 100),
+          })
+        : formatTemplate(t.generate.takeawayColdStandard, {
+            temp: temperature.toFixed(2),
+            token: topCandidate.token,
+            pct: (topCandidate.rawProb * 100).toFixed(1),
+          })
       : temperature >= 1.45
         ? eli12
-          ? `Hot temperature (${temperature.toFixed(2)}) flattens the pillars so wild surprise words can win the roll.`
-          : `High temperature (${temperature.toFixed(2)}) flattens logits (${entropyBits} bits entropy), lifting creative and wild tail words.`
+          ? formatTemplate(t.generate.takeawayHotEli12, {
+              temp: temperature.toFixed(2),
+            })
+          : formatTemplate(t.generate.takeawayHotStandard, {
+              temp: temperature.toFixed(2),
+              entropy: entropyBits,
+            })
         : nucleusCount < candidates.length
           ? eli12
-            ? `Top-p (${Math.round(topP * 100)}%) keeps the ${nucleusCount} best words inside the cutoff and blocks ${candidates.length - nucleusCount} outliers.`
-            : `Top-p (${topP.toFixed(2)}) keeps ${nucleusCount} of ${candidates.length} candidates in the nucleus and trims the low-probability tail.`
+            ? formatTemplate(t.generate.takeawayCutoffEli12, {
+                pct: Math.round(topP * 100),
+                kept: nucleusCount,
+                blocked: candidates.length - nucleusCount,
+              })
+            : formatTemplate(t.generate.takeawayCutoffStandard, {
+                topP: topP.toFixed(2),
+                kept: nucleusCount,
+                total: candidates.length,
+              })
           : eli12
-            ? `Click Roll & Append (or click any 3D pillar!) to choose the next word and watch the probabilities update.`
-            : `LLMs generate text one token at a time—sampling from Softmax probabilities and feeding each pick back in.`;
+            ? t.generate.takeawayDefaultEli12
+            : t.generate.takeawayDefaultStandard;
 
   return (
     <>
       {/* Slim Centered Growing Sentence Bar */}
       <motion.div
+        data-tour="gen-sentence"
         initial={{ opacity: 0, y: -8 }}
         animate={{ opacity: 1, y: 0 }}
         className="pointer-events-auto fixed top-[92px] md:top-[64px] right-3 left-3 z-20 mx-auto max-w-3xl rounded-2xl px-4 py-2.5 lens-surface"
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs sm:text-sm leading-relaxed">
+          <div
+            dir="ltr"
+            className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs sm:text-sm leading-relaxed"
+          >
             {prompt.starterTokens.map((tok, i) => (
               <span
                 key={`starter-${i}`}
@@ -155,10 +192,10 @@ export function GenerateHud({
               onClick={() => setPromptMenuOpen((v) => !v)}
               className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
             >
-              <span className="hidden sm:inline max-w-[110px] truncate">
-                {prompt.title}
+              <span className="hidden sm:inline max-w-[120px] truncate">
+                {getPromptTitle(t, prompt)}
               </span>
-              <span className="sm:hidden">Prompt</span>
+              <span className="sm:hidden">{t.generate.promptShort}</span>
               <ChevronDown className="h-3 w-3 text-[var(--text-muted)]" />
             </button>
 
@@ -166,7 +203,8 @@ export function GenerateHud({
               type="button"
               onClick={onUndo}
               disabled={generatedTokens.length === 0 || isRolling}
-              title="Undo last token"
+              title={t.generate.undo}
+              aria-label={t.generate.undo}
               className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
             >
               <Undo2 className="h-3.5 w-3.5" />
@@ -176,7 +214,8 @@ export function GenerateHud({
               type="button"
               onClick={onReset}
               disabled={generatedTokens.length === 0}
-              title="Reset prompt"
+              title={t.generate.reset}
+              aria-label={t.generate.reset}
               className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -189,7 +228,7 @@ export function GenerateHud({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 4, scale: 0.98 }}
                   transition={{ duration: 0.14 }}
-                  className="absolute top-full right-0 mt-2 w-56 rounded-xl p-1.5 lens-surface-strong"
+                  className="absolute top-full end-0 mt-2 w-56 rounded-xl p-1.5 lens-surface-strong"
                 >
                   {GENERATION_PROMPTS.map((p) => (
                     <button
@@ -199,7 +238,7 @@ export function GenerateHud({
                         onSelectPrompt(p);
                         setPromptMenuOpen(false);
                       }}
-                      className={`w-full rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
+                      className={`w-full rounded-lg px-2.5 py-2 text-start text-xs font-medium transition-colors cursor-pointer ${
                         p.id === prompt.id
                           ? isLight
                             ? 'bg-sky-50 text-sky-900'
@@ -207,7 +246,7 @@ export function GenerateHud({
                           : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      {p.title}
+                      {getPromptTitle(t, p)}
                     </button>
                   ))}
                 </motion.div>
@@ -219,6 +258,7 @@ export function GenerateHud({
 
       {/* Single Calm Centered Bottom Dock */}
       <motion.section
+        data-tour="gen-dock"
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22 }}
@@ -230,70 +270,80 @@ export function GenerateHud({
             {takeaway}
           </p>
           <span
+            dir="ltr"
             className="hidden sm:inline shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] text-[var(--text-muted)] lens-subpanel"
-            title="Shannon entropy of active choices"
+            title={t.generate.entropyTitle}
           >
             H={entropyBits}b
           </span>
         </div>
 
         {/* Row 2: Sliders + Roll & Auto Buttons */}
-        <div className="mt-3 grid grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-3 md:grid-cols-[1fr_1fr_auto] md:items-center">
-          {/* Temperature */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-[11px]">
-              <TermTooltip
-                term="temperature"
-                eli12={eli12}
-                theme={theme}
-                label="Temperature"
-              />
-              <span className="font-mono font-semibold text-[var(--accent-amber)]">
-                {temperature.toFixed(2)}
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0.1}
-              max={2.0}
-              step={0.05}
-              value={temperature}
-              onChange={(e) => onChangeTemperature(parseFloat(e.target.value))}
-              aria-label="Temperature"
-              className="lens-slider amber"
-            />
-          </div>
-
-          {/* Top-p */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-[11px]">
-              <TermTooltip
-                term="top-p"
-                eli12={eli12}
-                theme={theme}
-                label="Top-p"
-              />
-              <span className="font-mono font-semibold text-[var(--accent-violet)]">
-                {topP.toFixed(2)}{' '}
-                <span className="font-normal text-[var(--text-muted)]">
-                  ({nucleusCount}/{candidates.length})
+        <div className="mt-3 grid grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-3 md:grid-cols-[1fr_auto] md:items-center">
+          <div
+            data-tour="gen-sliders"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+          >
+            {/* Temperature */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <TermTooltip
+                  term="temperature"
+                  eli12={eli12}
+                  theme={theme}
+                  t={t}
+                  label={t.generate.temperature}
+                />
+                <span className="font-mono font-semibold text-[var(--accent-amber)]" dir="ltr">
+                  {temperature.toFixed(2)}
                 </span>
-              </span>
+              </div>
+              <input
+                type="range"
+                dir="ltr"
+                min={0.1}
+                max={2.0}
+                step={0.05}
+                value={temperature}
+                onChange={(e) => onChangeTemperature(parseFloat(e.target.value))}
+                aria-label={t.generate.temperature}
+                className="lens-slider amber"
+              />
             </div>
-            <input
-              type="range"
-              min={0.1}
-              max={1.0}
-              step={0.05}
-              value={topP}
-              onChange={(e) => onChangeTopP(parseFloat(e.target.value))}
-              aria-label="Top-p nucleus sampling"
-              className="lens-slider violet"
-            />
+
+            {/* Top-p */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <TermTooltip
+                  term="top-p"
+                  eli12={eli12}
+                  theme={theme}
+                  t={t}
+                  label={t.generate.topP}
+                />
+                <span className="font-mono font-semibold text-[var(--accent-violet)]" dir="ltr">
+                  {topP.toFixed(2)}{' '}
+                  <span className="font-normal text-[var(--text-muted)]">
+                    ({nucleusCount}/{candidates.length})
+                  </span>
+                </span>
+              </div>
+              <input
+                type="range"
+                dir="ltr"
+                min={0.1}
+                max={1.0}
+                step={0.05}
+                value={topP}
+                onChange={(e) => onChangeTopP(parseFloat(e.target.value))}
+                aria-label={t.generate.topP}
+                className="lens-slider violet"
+              />
+            </div>
           </div>
 
           {/* Roll + Auto */}
-          <div className="flex items-center gap-1.5">
+          <div data-tour="gen-actions" className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={onRollNext}
@@ -305,7 +355,7 @@ export function GenerateHud({
               }`}
             >
               <Dices className={`h-3.5 w-3.5 ${isRolling ? 'animate-spin' : ''}`} />
-              {isRolling ? 'Rolling…' : 'Roll Next'}
+              {isRolling ? t.generate.rolling : t.generate.rollNext}
             </button>
 
             <button
@@ -322,12 +372,12 @@ export function GenerateHud({
               {autoGenerate ? (
                 <>
                   <Pause className="h-3.5 w-3.5 fill-current" />
-                  Stop
+                  {t.generate.stop}
                 </>
               ) : (
                 <>
                   <Play className="h-3.5 w-3.5 fill-current" />
-                  Auto
+                  {t.generate.auto}
                 </>
               )}
             </button>

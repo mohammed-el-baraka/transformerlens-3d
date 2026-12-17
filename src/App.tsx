@@ -28,8 +28,17 @@ import { GlossaryDrawer } from './components/GlossaryTooltip';
 import { RaceHud } from './components/RaceHud';
 import { BrainHud } from './components/BrainHud';
 import { GenerateHud, type GeneratedTokenEntry } from './components/GenerateHud';
+import { GuidedTour } from './components/GuidedTour';
+import { TOUR_STEPS } from './data/tourSteps';
 import { CanvasErrorBoundary } from './components/CanvasErrorBoundary';
 import type { ThemeMode } from './theme';
+import {
+  getInitialLanguage,
+  getLanguageMeta,
+  getTranslations,
+  saveLanguage,
+  type LanguageCode,
+} from './i18n';
 
 interface HistoryEntry {
   nodeId: string;
@@ -37,6 +46,7 @@ interface HistoryEntry {
 }
 
 const THEME_STORAGE_KEY = 'transformerlens-theme';
+const TOUR_DONE_STORAGE_KEY = 'transformerlens-tour-done';
 
 function getInitialTheme(): ThemeMode {
   if (typeof window === 'undefined') return 'dark';
@@ -46,19 +56,46 @@ function getInitialTheme(): ThemeMode {
 }
 
 export default function App() {
-  // Global Navigation, Theme & Modes
+  // Global Navigation, Theme, Language & Tour
   const [activeModule, setActiveModule] = useState<ActiveModule>('race');
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  const [lang, setLang] = useState<LanguageCode>(getInitialLanguage);
   const [eli12, setEli12] = useState(false);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [resetCameraNonce, setResetCameraNonce] = useState(0);
 
-  // Sync theme attribute to <html> and persist preference
+  // Interactive Arrow Walkthrough Tour (auto-starts gently on first visit)
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
+
+  const t = useMemo(() => getTranslations(lang), [lang]);
+  const langMeta = useMemo(() => getLanguageMeta(lang), [lang]);
+  const isRtl = langMeta.dir === 'rtl';
+
+  // Sync theme attribute to <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.classList.toggle('dark', theme === 'dark');
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [theme]);
+
+  // Sync language, RTL direction & page title
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = langMeta.dir;
+    document.title = t.meta.pageTitle;
+    saveLanguage(lang);
+  }, [lang, langMeta.dir, t.meta.pageTitle]);
+
+  // Launch the guided tour gently for first-time visitors
+  useEffect(() => {
+    if (window.localStorage.getItem(TOUR_DONE_STORAGE_KEY)) return;
+    const timer = window.setTimeout(() => {
+      setTourStep(0);
+      setTourOpen(true);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // ==================== MODULE 1: RNN vs TRANSFORMER RACE ====================
   const [raceScenarioId, setRaceScenarioId] = useState(RNN_SCENARIOS[0].id);
@@ -333,9 +370,38 @@ export default function App() {
     [genHistory]
   );
 
-  // Keyboard shortcuts: 1/2/3 switch modules, Space plays/rolls
+  // ==================== GUIDED WALKTHROUGH NAVIGATION ====================
+  const goToTourStep = useCallback(
+    (idx: number) => {
+      const clamped = Math.max(0, Math.min(idx, TOUR_STEPS.length - 1));
+      const cfg = TOUR_STEPS[clamped];
+      setTourStep(clamped);
+      handleSelectModule(cfg.module);
+      if (cfg.brainStep) {
+        setBrainStep(cfg.brainStep);
+      }
+      if (cfg.module === 'race') {
+        setRaceHasStarted(true);
+      }
+    },
+    [handleSelectModule]
+  );
+
+  const handleStartTour = useCallback(() => {
+    setGlossaryOpen(false);
+    setTourOpen(true);
+    goToTourStep(0);
+  }, [goToTourStep]);
+
+  const handleCloseTour = useCallback(() => {
+    setTourOpen(false);
+    window.localStorage.setItem(TOUR_DONE_STORAGE_KEY, '1');
+  }, []);
+
+  // Keyboard shortcuts: 1/2/3 switch modules, Space plays/rolls (paused during tour)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (tourOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -360,7 +426,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeModule, handleSelectModule, handleToggleRacePlay, handleRollNext]);
+  }, [tourOpen, activeModule, handleSelectModule, handleToggleRacePlay, handleRollNext]);
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[var(--bg-canvas)] select-none">
@@ -372,7 +438,10 @@ export default function App() {
 
       {/* Full-Viewport Interactive 60fps 3D WebGL Canvas */}
       <div className="fixed inset-0 z-10">
-        <CanvasErrorBoundary>
+        <CanvasErrorBoundary
+          title={t.error.webglTitle}
+          description={t.error.webglDesc}
+        >
           <Canvas
             dpr={[1, 2]}
             camera={{ position: [0, 1.9, 15.6], fov: 44, near: 0.1, far: 120 }}
@@ -394,6 +463,7 @@ export default function App() {
                 hasStarted={raceHasStarted}
                 eli12={eli12}
                 theme={theme}
+                t={t}
               />
             )}
 
@@ -408,6 +478,7 @@ export default function App() {
                 showPosWaves={showPosWaves}
                 eli12={eli12}
                 theme={theme}
+                t={t}
                 onSelectToken={setSelectedTokenIndex}
                 onHoverToken={setHoveredTokenIndex}
               />
@@ -423,6 +494,7 @@ export default function App() {
                 launchToken={launchToken}
                 eli12={eli12}
                 theme={theme}
+                t={t}
                 onClickCandidate={handleManualPickCandidate}
               />
             )}
@@ -437,7 +509,11 @@ export default function App() {
         eli12={eli12}
         onToggleEli12={() => setEli12((v) => !v)}
         theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onToggleTheme={() => setTheme((cur) => (cur === 'dark' ? 'light' : 'dark'))}
+        lang={lang}
+        onChangeLang={setLang}
+        t={t}
+        onStartTour={handleStartTour}
         onResetCamera={() => setResetCameraNonce((n) => n + 1)}
         onOpenGlossary={() => setGlossaryOpen(true)}
       />
@@ -455,6 +531,7 @@ export default function App() {
           speed={raceSpeed}
           eli12={eli12}
           theme={theme}
+          t={t}
           onTogglePlay={handleToggleRacePlay}
           onReset={handleResetRace}
           onScrub={handleScrubRace}
@@ -473,6 +550,7 @@ export default function App() {
           showPosWaves={showPosWaves}
           eli12={eli12}
           theme={theme}
+          t={t}
           onSelectStep={setBrainStep}
           onSelectPreset={handleSelectBrainPreset}
           onSubmitCustomSentence={handleSubmitCustomSentence}
@@ -496,6 +574,7 @@ export default function App() {
           autoGenerate={autoGenerate}
           eli12={eli12}
           theme={theme}
+          t={t}
           onSelectPrompt={handleSelectGenPrompt}
           onChangeTemperature={setTemperature}
           onChangeTopP={setTopP}
@@ -512,7 +591,20 @@ export default function App() {
         onClose={() => setGlossaryOpen(false)}
         eli12={eli12}
         theme={theme}
+        t={t}
         onToggleEli12={() => setEli12((v) => !v)}
+      />
+
+      {/* Interactive Arrow Walkthrough Overlay */}
+      <GuidedTour
+        open={tourOpen}
+        stepIndex={tourStep}
+        t={t}
+        eli12={eli12}
+        theme={theme}
+        isRtl={isRtl}
+        onChangeStep={goToTourStep}
+        onClose={handleCloseTour}
       />
     </div>
   );

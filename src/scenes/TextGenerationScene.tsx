@@ -4,6 +4,7 @@ import { Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import type { ComputedCandidate } from '../data/generationEngine';
 import { SCENE_THEMES, type ThemeMode } from '../theme';
+import { formatTemplate, type TranslationBundle } from '../i18n';
 
 interface TextGenerationSceneProps {
   candidates: ComputedCandidate[];
@@ -14,6 +15,7 @@ interface TextGenerationSceneProps {
   launchToken: { text: string; fromIdx: number; nonce: number } | null;
   eli12: boolean;
   theme: ThemeMode;
+  t: TranslationBundle;
   onClickCandidate: (idx: number) => void;
 }
 
@@ -27,9 +29,11 @@ function getVibeColor(vibe: ComputedCandidate['vibe'], theme: ThemeMode): string
 function DecoderCorePrism({
   pulseActive,
   theme,
+  label,
 }: {
   pulseActive: boolean;
   theme: ThemeMode;
+  label: string;
 }) {
   const outerRef = useRef<THREE.Mesh>(null);
   const innerRef = useRef<THREE.Mesh>(null);
@@ -83,7 +87,7 @@ function DecoderCorePrism({
               : 'border-cyan-400/25 bg-[#070d19]/75 text-cyan-300/80'
           }`}
         >
-          Decoder Head
+          {label}
         </div>
       </Html>
     </group>
@@ -97,6 +101,7 @@ function ProbabilityPillar({
   isRouletteHighlighted,
   isWinner,
   theme,
+  cutOffLabel,
   onClick,
 }: {
   candidate: ComputedCandidate;
@@ -105,6 +110,7 @@ function ProbabilityPillar({
   isRouletteHighlighted: boolean;
   isWinner: boolean;
   theme: ThemeMode;
+  cutOffLabel: string;
   onClick: () => void;
 }) {
   const barRef = useRef<THREE.Mesh>(null);
@@ -228,7 +234,7 @@ function ProbabilityPillar({
           </div>
           {!candidate.inNucleus && (
             <span className="mt-0.5 font-mono text-[8px] font-semibold uppercase tracking-widest text-rose-500">
-              cut off
+              {cutOffLabel}
             </span>
           )}
         </div>
@@ -330,6 +336,7 @@ export function TextGenerationScene({
   launchToken,
   eli12,
   theme,
+  t,
   onClickCandidate,
 }: TextGenerationSceneProps) {
   const palette = SCENE_THEMES[theme];
@@ -356,6 +363,7 @@ export function TextGenerationScene({
       <DecoderCorePrism
         pulseActive={rollingHighlightIdx !== null || winnerIdx !== null}
         theme={theme}
+        label={t.generate.decoderHead}
       />
 
       {candidates.map((cand, idx) => {
@@ -386,6 +394,7 @@ export function TextGenerationScene({
           isRouletteHighlighted={rollingHighlightIdx === idx}
           isWinner={winnerIdx === idx}
           theme={theme}
+          cutOffLabel={t.generate.cutOff}
           onClick={() => onClickCandidate(idx)}
         />
       ))}
@@ -427,8 +436,12 @@ export function TextGenerationScene({
               }`}
             >
               {eli12
-                ? `VIP Cutoff · Top ${Math.round(topP * 100)}%`
-                : `Top-p = ${topP.toFixed(2)} Cutoff`}
+                ? formatTemplate(t.generate.vipCutoff, {
+                    pct: Math.round(topP * 100),
+                  })
+                : formatTemplate(t.generate.topPCutoff, {
+                    p: topP.toFixed(2),
+                  })}
             </div>
           </Html>
         </group>

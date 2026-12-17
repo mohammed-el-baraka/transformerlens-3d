@@ -2,6 +2,8 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 interface Props {
   children: ReactNode;
+  title?: string;
+  description?: string;
 }
 
 interface State {
@@ -29,14 +31,17 @@ export class CanvasErrorBoundary extends Component<Props, State> {
         <div className="flex h-full w-full items-center justify-center bg-[var(--bg-canvas)] p-6 text-center">
           <div className="max-w-md rounded-2xl p-6 lens-surface-strong">
             <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-              WebGL Renderer Unavailable
+              {this.props.title ?? 'WebGL Renderer Unavailable'}
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-              TransformerLens 3D requires WebGL hardware acceleration. Try reloading the
-              page or enabling hardware acceleration in your browser settings.
+              {this.props.description ??
+                'TransformerLens 3D requires WebGL hardware acceleration. Try reloading the page or enabling hardware acceleration in your browser settings.'}
             </p>
             {this.state.message && (
-              <pre className="mt-3 rounded-lg p-2 font-mono text-[10px] text-rose-500 overflow-x-auto lens-subpanel">
+              <pre
+                dir="ltr"
+                className="mt-3 rounded-lg p-2 font-mono text-[10px] text-rose-500 overflow-x-auto lens-subpanel"
+              >
                 {this.state.message}
               </pre>
             )}

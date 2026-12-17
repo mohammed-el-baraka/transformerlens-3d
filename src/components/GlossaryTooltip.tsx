@@ -8,12 +8,10 @@ import {
   type GlossaryKey,
 } from '../data/glossary';
 import type { ThemeMode } from '../theme';
+import type { TranslationBundle } from '../i18n';
 
 function getAccentClass(accent: GlossaryEntry['accent'], isLight: boolean) {
-  const map: Record<
-    GlossaryEntry['accent'],
-    { text: string; pill: string }
-  > = {
+  const map: Record<GlossaryEntry['accent'], { text: string; pill: string }> = {
     cyan: {
       text: isLight ? 'text-sky-700' : 'text-cyan-300',
       pill: isLight
@@ -52,18 +50,21 @@ export function TermTooltip({
   term,
   eli12,
   theme,
+  t,
   label,
 }: {
   term: GlossaryKey;
   eli12: boolean;
   theme: ThemeMode;
+  t: TranslationBundle;
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLSpanElement>(null);
-  const entry = GLOSSARY[term];
+  const baseEntry = GLOSSARY[term];
+  const locEntry = t.glossary.entries[term];
   const isLight = theme === 'light';
-  const style = getAccentClass(entry.accent, isLight);
+  const style = getAccentClass(baseEntry.accent, isLight);
 
   useEffect(() => {
     if (!open) return;
@@ -91,7 +92,7 @@ export function TermTooltip({
         }}
         className={`inline-flex items-center border-b border-dotted pb-[1px] font-medium transition-opacity cursor-help ${style.text} border-current/60 hover:opacity-80`}
       >
-        {label ?? entry.term}
+        {label ?? locEntry.term}
       </button>
 
       <AnimatePresence>
@@ -101,30 +102,31 @@ export function TermTooltip({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.96 }}
             transition={{ duration: 0.14 }}
-            className="pointer-events-auto absolute bottom-full left-1/2 z-50 mb-2 w-64 -translate-x-1/2 rounded-xl p-3 text-left lens-surface-strong"
+            className="pointer-events-auto absolute bottom-full left-1/2 z-50 mb-2 w-64 -translate-x-1/2 rounded-xl p-3 text-start lens-surface-strong"
           >
             <div className="flex items-center justify-between gap-2">
               <span className={`font-display text-xs font-semibold ${style.text}`}>
-                {entry.term}
+                {locEntry.term}
               </span>
               <span
                 className={`rounded-full border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider ${style.pill}`}
               >
-                {entry.shortTag}
+                {locEntry.shortTag}
               </span>
             </div>
             <p className="mt-1.5 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
-              {eli12 ? entry.eli12 : entry.standard}
+              {eli12 ? locEntry.eli12 : locEntry.standard}
             </p>
-            {entry.formula && !eli12 && (
+            {baseEntry.formula && !eli12 && (
               <div
+                dir="ltr"
                 className={`mt-2 rounded-md border px-2 py-1 font-mono text-[10px] ${
                   isLight
                     ? 'border-slate-200 bg-slate-50 text-sky-800'
                     : 'border-slate-700/70 bg-slate-950/75 text-cyan-200'
                 }`}
               >
-                {entry.formula}
+                {baseEntry.formula}
               </div>
             )}
           </motion.div>
@@ -139,12 +141,14 @@ export function GlossaryDrawer({
   onClose,
   eli12,
   theme,
+  t,
   onToggleEli12,
 }: {
   open: boolean;
   onClose: () => void;
   eli12: boolean;
   theme: ThemeMode;
+  t: TranslationBundle;
   onToggleEli12: () => void;
 }) {
   const isLight = theme === 'light';
@@ -167,27 +171,29 @@ export function GlossaryDrawer({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', stiffness: 340, damping: 34 }}
-            className="fixed top-3 right-3 bottom-3 z-50 flex w-[calc(100vw-1.5rem)] max-w-sm flex-col rounded-2xl lens-surface-strong overflow-hidden"
+            className="fixed top-3 end-3 bottom-3 z-50 flex w-[calc(100vw-1.5rem)] max-w-sm flex-col rounded-2xl lens-surface-strong overflow-hidden"
           >
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
               <div className="flex items-center gap-2">
                 <BookOpen className="h-4 w-4 text-[var(--accent-cyan)]" />
                 <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
-                  Quick Glossary
+                  {t.glossary.title}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 className="rounded-lg p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                aria-label="Close glossary"
+                aria-label={t.glossary.close}
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-2.5">
-              <span className="text-xs text-[var(--text-secondary)]">Reading level</span>
+              <span className="text-xs text-[var(--text-secondary)]">
+                {t.glossary.readingLevel}
+              </span>
               <button
                 type="button"
                 onClick={onToggleEli12}
@@ -200,33 +206,32 @@ export function GlossaryDrawer({
                 }`}
               >
                 <Sparkles className="h-3 w-3" />
-                {eli12 ? "ELI12 Mode" : 'Standard'}
+                {eli12 ? t.glossary.eli12Level : t.glossary.standardLevel}
               </button>
             </div>
 
             <div className="lens-scroll flex-1 space-y-2.5 overflow-y-auto p-3.5">
               {GLOSSARY_LIST.map((item) => {
+                const loc = t.glossary.entries[item.key];
                 const style = getAccentClass(item.accent, isLight);
                 return (
-                  <div
-                    key={item.key}
-                    className="rounded-xl p-3 lens-subpanel"
-                  >
+                  <div key={item.key} className="rounded-xl p-3 lens-subpanel">
                     <div className="flex items-center justify-between gap-2">
                       <span className={`font-display text-xs font-semibold ${style.text}`}>
-                        {item.term}
+                        {loc.term}
                       </span>
                       <span
                         className={`rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase ${style.pill}`}
                       >
-                        {item.shortTag}
+                        {loc.shortTag}
                       </span>
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                      {eli12 ? item.eli12 : item.standard}
+                      {eli12 ? loc.eli12 : loc.standard}
                     </p>
                     {item.formula && !eli12 && (
                       <div
+                        dir="ltr"
                         className={`mt-2 rounded-md border px-2 py-1 font-mono text-[10px] ${
                           isLight
                             ? 'border-slate-200 bg-white text-sky-800'

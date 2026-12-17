@@ -7,6 +7,7 @@ import {
 } from '../data/rnnPresets';
 import type { RnnViewMode } from '../scenes/SceneEnvironment';
 import type { ThemeMode } from '../theme';
+import type { TranslationBundle } from '../i18n';
 import { TermTooltip } from './GlossaryTooltip';
 
 interface RaceHudProps {
@@ -20,6 +21,7 @@ interface RaceHudProps {
   speed: number;
   eli12: boolean;
   theme: ThemeMode;
+  t: TranslationBundle;
   onTogglePlay: () => void;
   onReset: () => void;
   onScrub: (val: number) => void;
@@ -37,6 +39,7 @@ export function RaceHud({
   speed,
   eli12,
   theme,
+  t,
   onTogglePlay,
   onReset,
   onScrub,
@@ -52,7 +55,10 @@ export function RaceHud({
       ? null
       : Math.round(retention * 100);
 
-  const takeaways = eli12 ? scenario.takeawayEli12 : scenario.takeawayStandard;
+  const scenarioKey: 'trophy' | 'mars' = scenario.id === 'mars' ? 'mars' : 'trophy';
+  const takeaways = eli12
+    ? t.race.takeaways[scenarioKey].eli12
+    : t.race.takeaways[scenarioKey].standard;
   const currentTakeaway = !hasStarted
     ? takeaways.idle
     : isFinished || rnnProgress >= scenario.targetIndex
@@ -69,7 +75,10 @@ export function RaceHud({
     <>
       {/* Slim Top Context Strip: Scenario & View Mode */}
       <div className="pointer-events-none fixed top-[92px] md:top-[64px] right-3 left-3 z-20 flex justify-center">
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-full px-2 py-1 lens-surface">
+        <div
+          data-tour="race-mode"
+          className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-full px-2 py-1 lens-surface"
+        >
           <div className="flex items-center gap-0.5">
             {RNN_SCENARIOS.map((sc) => (
               <button
@@ -80,7 +89,7 @@ export function RaceHud({
                   sc.id === scenario.id ? activePill : inactivePill
                 }`}
               >
-                {sc.id === 'trophy' ? 'Trophy Puzzle' : 'Mars Story'}
+                {sc.id === 'trophy' ? t.race.trophyTitle : t.race.marsTitle}
               </button>
             ))}
           </div>
@@ -90,9 +99,9 @@ export function RaceHud({
           <div className="flex items-center gap-0.5">
             {(
               [
-                { id: 'side-by-side', label: 'Side-by-Side' },
-                { id: 'rnn', label: 'RNN' },
-                { id: 'transformer', label: 'Transformer' },
+                { id: 'side-by-side', label: t.race.sideBySide },
+                { id: 'rnn', label: t.race.rnn },
+                { id: 'transformer', label: t.race.transformer },
               ] as const
             ).map((item) => (
               <button
@@ -116,6 +125,7 @@ export function RaceHud({
 
       {/* Single Calm Centered Bottom Dock */}
       <motion.section
+        data-tour="race-dock"
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22 }}
@@ -135,7 +145,7 @@ export function RaceHud({
                   : 'border-rose-500/30 bg-rose-500/12 text-rose-300'
               }`}
             >
-              <TermTooltip term="rnn" eli12={eli12} theme={theme} label="RNN" />{' '}
+              <TermTooltip term="rnn" eli12={eli12} theme={theme} t={t} label={t.race.rnn} />{' '}
               {retentionPct === null ? '—' : `${retentionPct}%`}
             </span>
             <span
@@ -149,7 +159,8 @@ export function RaceHud({
                 term="attention"
                 eli12={eli12}
                 theme={theme}
-                label="Attn"
+                t={t}
+                label={t.race.attnShort}
               />{' '}
               {hasStarted ? '96%' : '—'}
             </span>
@@ -170,17 +181,17 @@ export function RaceHud({
             {isPlaying ? (
               <>
                 <Pause className="h-3.5 w-3.5 fill-current" />
-                Pause
+                {t.race.pause}
               </>
             ) : isFinished ? (
               <>
                 <RotateCcw className="h-3.5 w-3.5" />
-                Replay
+                {t.race.replay}
               </>
             ) : (
               <>
                 <Play className="h-3.5 w-3.5 fill-current" />
-                {hasStarted ? 'Resume' : 'Play Race'}
+                {hasStarted ? t.race.resume : t.race.playRace}
               </>
             )}
           </button>
@@ -188,13 +199,14 @@ export function RaceHud({
           <button
             type="button"
             onClick={onReset}
-            title="Reset race"
+            title={t.race.reset}
+            aria-label={t.race.reset}
             className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
 
-          <div className="flex flex-1 min-w-[140px] items-center gap-2.5">
+          <div className="flex flex-1 min-w-[140px] items-center gap-2.5" dir="ltr">
             <input
               type="range"
               min={0}
@@ -206,11 +218,11 @@ export function RaceHud({
               className="lens-slider"
             />
             <span className="w-11 shrink-0 text-right font-mono text-[10px] text-[var(--text-muted)]">
-              {hasStarted ? `${currentStep}/${scenario.words.length}` : '0/15'}
+              {hasStarted ? `${currentStep}/${scenario.words.length}` : `0/${scenario.words.length}`}
             </span>
           </div>
 
-          <div className="flex items-center gap-0.5 rounded-full p-0.5 lens-subpanel">
+          <div className="flex items-center gap-0.5 rounded-full p-0.5 lens-subpanel" dir="ltr">
             {[0.5, 1, 2].map((s) => (
               <button
                 key={s}

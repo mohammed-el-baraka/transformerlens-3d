@@ -11,7 +11,6 @@ import {
   ATTENTION_HEADS,
   BRAIN_PRESETS,
   SEMANTIC_CLUSTERS,
-  VECTOR_DIMENSION_LABELS,
   getAttentionWeightsForToken,
   type AttentionHeadId,
   type BrainPreset,
@@ -19,6 +18,7 @@ import {
 } from '../data/transformerEngine';
 import type { BrainStep } from '../scenes/SceneEnvironment';
 import type { ThemeMode } from '../theme';
+import { formatTemplate, type TranslationBundle } from '../i18n';
 import { TermTooltip } from './GlossaryTooltip';
 
 interface BrainHudProps {
@@ -31,6 +31,7 @@ interface BrainHudProps {
   showPosWaves: boolean;
   eli12: boolean;
   theme: ThemeMode;
+  t: TranslationBundle;
   onSelectStep: (step: BrainStep) => void;
   onSelectPreset: (preset: BrainPreset) => void;
   onSubmitCustomSentence: (sentence: string) => void;
@@ -40,11 +41,14 @@ interface BrainHudProps {
   onTogglePosWaves: () => void;
 }
 
-const STEPS: Array<{ id: BrainStep; label: string }> = [
-  { id: 'tokenize', label: 'A. Tokenize' },
-  { id: 'embed', label: 'B. 3D Space' },
-  { id: 'attention', label: 'C. Attention' },
-];
+type PresetId = 'trophy' | 'bank' | 'royal' | 'storm';
+
+function getPresetLoc(t: TranslationBundle, id: string | null) {
+  if (id === 'trophy' || id === 'bank' || id === 'royal' || id === 'storm') {
+    return t.brain.presets[id as PresetId];
+  }
+  return null;
+}
 
 export function BrainHud({
   analysis,
@@ -56,6 +60,7 @@ export function BrainHud({
   showPosWaves,
   eli12,
   theme,
+  t,
   onSelectStep,
   onSelectPreset,
   onSubmitCustomSentence,
@@ -81,12 +86,13 @@ export function BrainHud({
     return () => window.removeEventListener('mousedown', onOutside);
   }, [sentenceMenuOpen]);
 
-  // Auto-open the compact vector strip when entering 3D Embedding Space
   const isInspectorVisible = showInspector || step === 'embed';
 
   const safeIdx = Math.max(0, Math.min(selectedIndex, analysis.tokens.length - 1));
   const selectedToken = analysis.tokens[safeIdx];
-  const clusterMeta = SEMANTIC_CLUSTERS[selectedToken.cluster];
+  const clusterColor = SEMANTIC_CLUSTERS[selectedToken.cluster].color;
+  const clusterLoc = t.brain.clusters[selectedToken.cluster];
+  const clusterName = eli12 ? clusterLoc.eli12 : clusterLoc.label;
 
   const attentionWeights = getAttentionWeightsForToken(analysis, safeIdx, activeHead);
   const topAttended = attentionWeights
@@ -95,7 +101,7 @@ export function BrainHud({
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 4);
 
-  const activePreset = BRAIN_PRESETS.find((p) => p.id === activePresetId);
+  const activePresetLoc = getPresetLoc(t, activePresetId);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -105,22 +111,58 @@ export function BrainHud({
     setSentenceMenuOpen(false);
   };
 
+  const queryIntentEli12 =
+    selectedToken.posTag === 'pronoun'
+      ? t.brain.queryIntentPronounEli12
+      : selectedToken.posTag === 'verb'
+        ? t.brain.queryIntentActionEli12
+        : t.brain.queryIntentDefaultEli12;
+
   const stepTakeaway =
     step === 'tokenize'
       ? eli12
-        ? `Each word splits into a numbered LEGO brick with a unique wavy ring so slot #${selectedToken.index + 1} ("${selectedToken.text}") keeps its order.`
-        : `"${selectedToken.text}" maps to ID #${selectedToken.tokenId} with a unique sinusoidal wave at position ${selectedToken.index} so parallel attention preserves order.`
+        ? formatTemplate(t.brain.takeawayTokenizeEli12, {
+            slot: selectedToken.index + 1,
+            word: selectedToken.text,
+          })
+        : formatTemplate(t.brain.takeawayTokenizeStandard, {
+            word: selectedToken.text,
+            id: selectedToken.tokenId,
+            pos: selectedToken.index,
+          })
       : step === 'embed'
         ? eli12
-          ? `"${selectedToken.text}" lives in the ${clusterMeta.eli12Label} neighborhood. Drag to orbit or tap another word to inspect its vector.`
-          : `"${selectedToken.text}" sits at [${selectedToken.embedding3D.map((v) => v.toFixed(1)).join(', ')}] in ${clusterMeta.label} space alongside related concepts.`
+          ? formatTemplate(t.brain.takeawayEmbedEli12, {
+              word: selectedToken.text,
+              cluster: clusterName,
+            })
+          : formatTemplate(t.brain.takeawayEmbedStandard, {
+              word: selectedToken.text,
+              coords: selectedToken.embedding3D.map((v) => v.toFixed(1)).join(', '),
+              cluster: clusterName,
+            })
         : qkvMode
           ? eli12
-            ? `Query "${selectedToken.text}" asks: ${selectedToken.queryIntentEli12} Matching gold Keys send green Values straight back!`
-            : `Q/K/V Spotlight: "${selectedToken.text}" sends a cyan Query, scores every gold Key, and blends streaming emerald Values.`
-          : eli12
-            ? analysis.insightEli12
-            : analysis.insightStandard;
+            ? formatTemplate(t.brain.takeawayQkvEli12, {
+                word: selectedToken.text,
+                intent: queryIntentEli12,
+              })
+            : formatTemplate(t.brain.takeawayQkvStandard, {
+                word: selectedToken.text,
+              })
+          : activePresetLoc
+            ? eli12
+              ? activePresetLoc.insightEli12
+              : activePresetLoc.insightStandard
+            : eli12
+              ? t.brain.customInsightEli12
+              : t.brain.customInsightStandard;
+
+  const steps: Array<{ id: BrainStep; label: string }> = [
+    { id: 'tokenize', label: t.brain.stepTokenize },
+    { id: 'embed', label: t.brain.stepEmbed },
+    { id: 'attention', label: t.brain.stepAttention },
+  ];
 
   return (
     <>
@@ -128,10 +170,11 @@ export function BrainHud({
       <div className="pointer-events-none fixed top-[92px] md:top-[64px] right-3 left-3 z-20 flex justify-center">
         <div
           ref={menuRef}
+          data-tour="brain-steps"
           className="pointer-events-auto relative flex flex-wrap items-center justify-center gap-1.5 rounded-full px-2 py-1 lens-surface"
         >
           <div className="flex items-center gap-0.5">
-            {STEPS.map((s) => {
+            {steps.map((s) => {
               const active = step === s.id;
               return (
                 <button
@@ -161,7 +204,7 @@ export function BrainHud({
             className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
           >
             <span className="max-w-[140px] truncate">
-              {activePreset ? activePreset.title : 'Custom Sentence'}
+              {activePresetLoc ? activePresetLoc.title : t.brain.customSentenceLabel}
             </span>
             <ChevronDown
               className={`h-3.5 w-3.5 text-[var(--text-muted)] transition-transform ${
@@ -178,11 +221,12 @@ export function BrainHud({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 4, scale: 0.98 }}
                 transition={{ duration: 0.14 }}
-                className="absolute top-full right-0 mt-2 w-[310px] sm:w-[340px] rounded-2xl p-3 lens-surface-strong"
+                className="absolute top-full end-0 mt-2 w-[310px] sm:w-[340px] rounded-2xl p-3 lens-surface-strong"
               >
                 <div className="grid grid-cols-2 gap-1.5">
                   {BRAIN_PRESETS.map((preset) => {
                     const active = activePresetId === preset.id;
+                    const loc = getPresetLoc(t, preset.id);
                     return (
                       <button
                         key={preset.id}
@@ -191,7 +235,7 @@ export function BrainHud({
                           onSelectPreset(preset);
                           setSentenceMenuOpen(false);
                         }}
-                        className={`rounded-xl border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                        className={`rounded-xl border px-2.5 py-2 text-start transition-colors cursor-pointer ${
                           active
                             ? isLight
                               ? 'border-sky-300 bg-sky-50 text-sky-950'
@@ -200,10 +244,10 @@ export function BrainHud({
                         }`}
                       >
                         <div className="font-display text-[11px] font-semibold truncate">
-                          {preset.title}
+                          {loc?.title ?? preset.title}
                         </div>
                         <div className="font-mono text-[9px] text-[var(--accent-cyan)]">
-                          {preset.tag}
+                          {loc?.tag ?? preset.tag}
                         </div>
                       </button>
                     );
@@ -216,12 +260,12 @@ export function BrainHud({
                     value={customInput}
                     onChange={(e) => setCustomInput(e.target.value)}
                     maxLength={96}
-                    placeholder="Type your own short sentence..."
+                    placeholder={t.brain.customPlaceholder}
                     className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-cyan)] focus:outline-none"
                   />
                   <button
                     type="submit"
-                    aria-label="Analyze custom sentence"
+                    aria-label={t.brain.analyzeLabel}
                     className={`flex items-center justify-center rounded-xl px-2.5 transition-colors cursor-pointer ${
                       isLight
                         ? 'bg-sky-600 text-white hover:bg-sky-700'
@@ -239,6 +283,7 @@ export function BrainHud({
 
       {/* Single Calm Centered Bottom Dock */}
       <motion.section
+        data-tour="brain-dock"
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22 }}
@@ -260,17 +305,17 @@ export function BrainHud({
                       <span className="font-semibold text-[var(--text-primary)]">
                         "{selectedToken.text}"
                       </span>
-                      <span className="text-[var(--accent-cyan)]">
+                      <span className="text-[var(--accent-cyan)]" dir="ltr">
                         ID #{selectedToken.tokenId}
                       </span>
                       <span className="text-[var(--accent-violet)]">
-                        pos {selectedToken.index}
+                        {t.brain.posShort} {selectedToken.index}
                       </span>
                       <span className="text-[var(--text-muted)]">
-                        ({selectedToken.isSubword ? 'subword' : 'word'})
+                        ({selectedToken.isSubword ? t.brain.subword : t.brain.word})
                       </span>
                     </div>
-                    <div className="flex h-6 w-36 items-center gap-1">
+                    <div className="flex h-6 w-36 items-center gap-1" dir="ltr">
                       {selectedToken.positionalEncoding.map((v, i) => (
                         <div
                           key={i}
@@ -306,34 +351,38 @@ export function BrainHud({
                           term="embedding"
                           eli12={eli12}
                           theme={theme}
-                          label="Vector"
+                          t={t}
+                          label={t.brain.vectorLabel}
                         />{' '}
-                        <span className="font-normal text-[var(--text-muted)]">
+                        <span className="font-normal text-[var(--text-muted)]" dir="ltr">
                           [{selectedToken.embedding3D.map((n) => n.toFixed(1)).join(', ')}]
                         </span>
                       </span>
                       <span
                         className="rounded-full px-2 py-0.5 font-semibold"
                         style={{
-                          backgroundColor: `${clusterMeta.color}20`,
-                          color: isLight ? '#0f172a' : clusterMeta.color,
+                          backgroundColor: `${clusterColor}20`,
+                          color: isLight ? '#0f172a' : clusterColor,
                         }}
                       >
-                        {eli12 ? clusterMeta.eli12Label : clusterMeta.label}
+                        {clusterName}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5">
                       {selectedToken.vector8D.map((val, dIdx) => (
                         <div key={dIdx} className="flex items-center gap-1.5">
-                          <span className="w-12 truncate font-mono text-[9.5px] text-[var(--text-secondary)]">
-                            {VECTOR_DIMENSION_LABELS[dIdx]}
+                          <span className="w-14 truncate font-mono text-[9.5px] text-[var(--text-secondary)]">
+                            {t.brain.vectorDims[dIdx]}
                           </span>
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-500/20">
+                          <div
+                            className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-500/20"
+                            dir="ltr"
+                          >
                             <div
                               className="h-full rounded-full transition-all duration-300"
                               style={{
                                 width: `${Math.min(100, Math.abs(val) * 100)}%`,
-                                backgroundColor: val >= 0 ? clusterMeta.color : '#64748b',
+                                backgroundColor: val >= 0 ? clusterColor : '#64748b',
                               }}
                             />
                           </div>
@@ -350,7 +399,7 @@ export function BrainHud({
                         key={item.token.index}
                         type="button"
                         onClick={() => onSelectToken(item.token.index)}
-                        className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-left transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
+                        className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-start transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
                       >
                         <span className="truncate font-mono text-[11px] font-medium text-[var(--text-primary)]">
                           {item.token.text}
@@ -396,7 +445,10 @@ export function BrainHud({
         </div>
 
         {/* Row 3: Clean Single-Row Step Controls */}
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
+        <div
+          data-tour={step === 'attention' ? 'brain-attention-controls' : undefined}
+          className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5"
+        >
           {step === 'tokenize' && (
             <>
               <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
@@ -404,14 +456,16 @@ export function BrainHud({
                   term="token"
                   eli12={eli12}
                   theme={theme}
-                  label="Tokens"
+                  t={t}
+                  label={t.brain.tokensLabel}
                 />
                 <span>·</span>
                 <TermTooltip
                   term="positional-encoding"
                   eli12={eli12}
                   theme={theme}
-                  label="Positional Encoding"
+                  t={t}
+                  label={t.brain.posEncodingLabel}
                 />
               </div>
               <div className="flex items-center gap-1.5">
@@ -427,7 +481,7 @@ export function BrainHud({
                   }`}
                 >
                   <Waves className="h-3.5 w-3.5" />
-                  Waves: {showPosWaves ? 'On' : 'Off'}
+                  {showPosWaves ? t.brain.wavesOn : t.brain.wavesOff}
                 </button>
                 <button
                   type="button"
@@ -441,7 +495,7 @@ export function BrainHud({
                   }`}
                 >
                   <BarChart3 className="h-3.5 w-3.5" />
-                  Details
+                  {t.brain.details}
                 </button>
               </div>
             </>
@@ -450,16 +504,18 @@ export function BrainHud({
           {step === 'embed' && (
             <>
               <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                <span>Drag to orbit 3D</span>
+                <span>{t.brain.dragToOrbit}</span>
+                <span>·</span>
                 <TermTooltip
                   term="embedding"
                   eli12={eli12}
                   theme={theme}
-                  label="Embedding Space"
+                  t={t}
+                  label={t.brain.embeddingSpaceLabel}
                 />
               </div>
               <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                Click any word above or in 3D to inspect its 8D vector
+                {t.brain.clickToInspect}
               </span>
             </>
           )}
@@ -471,14 +527,6 @@ export function BrainHud({
                   (hId) => {
                     const meta = ATTENTION_HEADS[hId];
                     const active = activeHead === hId;
-                    const shortLabel =
-                      hId === 'grammar'
-                        ? 'Head 1: Grammar'
-                        : hId === 'pronoun'
-                          ? 'Head 2: Reference'
-                          : hId === 'proximity'
-                            ? 'Head 3: Proximity'
-                            : 'All Heads';
                     return (
                       <button
                         key={hId}
@@ -496,7 +544,7 @@ export function BrainHud({
                           className="h-2 w-2 rounded-full"
                           style={{ backgroundColor: meta.color }}
                         />
-                        <span>{shortLabel}</span>
+                        <span>{t.brain.heads[hId]}</span>
                       </button>
                     );
                   }
@@ -507,7 +555,7 @@ export function BrainHud({
                 <button
                   type="button"
                   onClick={onToggleQkv}
-                  title="Toggle Query / Key / Value spotlight beams"
+                  title={t.brain.qkvTooltip}
                   className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                     qkvMode
                       ? isLight
@@ -517,7 +565,7 @@ export function BrainHud({
                   }`}
                 >
                   <Eye className="h-3.5 w-3.5" />
-                  <span>Q/K/V</span>
+                  <span>{t.brain.qkvButton}</span>
                 </button>
 
                 <button
@@ -532,7 +580,7 @@ export function BrainHud({
                   }`}
                 >
                   <BarChart3 className="h-3.5 w-3.5" />
-                  Top %
+                  {t.brain.topPct}
                 </button>
               </div>
             </>
