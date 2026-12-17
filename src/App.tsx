@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { MousePointerClick } from 'lucide-react';
 import { RNN_SCENARIOS } from './data/rnnPresets';
 import {
   BRAIN_PRESETS,
@@ -30,18 +29,36 @@ import { RaceHud } from './components/RaceHud';
 import { BrainHud } from './components/BrainHud';
 import { GenerateHud, type GeneratedTokenEntry } from './components/GenerateHud';
 import { CanvasErrorBoundary } from './components/CanvasErrorBoundary';
+import type { ThemeMode } from './theme';
 
 interface HistoryEntry {
   nodeId: string;
   tokenEntry: GeneratedTokenEntry;
 }
 
+const THEME_STORAGE_KEY = 'transformerlens-theme';
+
+function getInitialTheme(): ThemeMode {
+  if (typeof window === 'undefined') return 'dark';
+  const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+  if (saved === 'light' || saved === 'dark') return saved;
+  return 'dark';
+}
+
 export default function App() {
-  // Global Navigation & Modes
+  // Global Navigation, Theme & Modes
   const [activeModule, setActiveModule] = useState<ActiveModule>('race');
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [eli12, setEli12] = useState(false);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [resetCameraNonce, setResetCameraNonce] = useState(0);
+
+  // Sync theme attribute to <html> and persist preference
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+  }, [theme]);
 
   // ==================== MODULE 1: RNN vs TRANSFORMER RACE ====================
   const [raceScenarioId, setRaceScenarioId] = useState(RNN_SCENARIOS[0].id);
@@ -56,16 +73,14 @@ export default function App() {
     [raceScenarioId]
   );
 
-  // Auto-kickoff the live race shortly after initial load for an immediate "Aha!" landing
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setRaceHasStarted(true);
       setRacePlaying(true);
-    }, 700);
+    }, 650);
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Smooth requestAnimationFrame driver for RNN sequential progress
   useEffect(() => {
     if (!racePlaying || activeModule !== 'race') return;
     let rafId = 0;
@@ -234,7 +249,6 @@ export default function App() {
       candidates.findIndex((c) => c.token === chosen.token)
     );
 
-    // Quick tactile roulette flash across surviving nucleus pillars
     const flashes = Math.min(6, Math.max(3, activeIndices.length + 1));
     for (let step = 0; step < flashes; step++) {
       const tId = window.setTimeout(() => {
@@ -262,7 +276,6 @@ export default function App() {
     [isRolling, candidates, clearRollTimers, commitChosenCandidate]
   );
 
-  // Auto-Generate loop
   useEffect(() => {
     if (!autoGenerate || activeModule !== 'generate') return;
     if (genHistory.length >= 14) {
@@ -277,16 +290,12 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [autoGenerate, activeModule, isRolling, genHistory.length, handleRollNext]);
 
-  // Stop auto-generation cleanly when switching modules
-  const handleSelectModule = useCallback(
-    (mod: ActiveModule) => {
-      if (mod !== 'generate') {
-        setAutoGenerate(false);
-      }
-      setActiveModule(mod);
-    },
-    []
-  );
+  const handleSelectModule = useCallback((mod: ActiveModule) => {
+    if (mod !== 'generate') {
+      setAutoGenerate(false);
+    }
+    setActiveModule(mod);
+  }, []);
 
   const handleSelectGenPrompt = useCallback(
     (p: GenerationPrompt) => {
@@ -324,7 +333,7 @@ export default function App() {
     [genHistory]
   );
 
-  // Keyboard shortcuts: 1/2/3 to switch modules, Space to play/pause race or roll next token
+  // Keyboard shortcuts: 1/2/3 switch modules, Space plays/rolls
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -354,14 +363,11 @@ export default function App() {
   }, [activeModule, handleSelectModule, handleToggleRacePlay, handleRollNext]);
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#05070c] select-none">
-      {/* Subtle Ambient Background Radial Glow */}
+    <div className="relative h-screen w-screen overflow-hidden bg-[var(--bg-canvas)] select-none">
+      {/* Subtle Ambient Background Radial Tint */}
       <div
         className="pointer-events-none fixed inset-0 z-0"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 30%, rgba(34,211,238,0.08) 0%, rgba(167,139,250,0.04) 36%, rgba(5,7,12,0) 70%)',
-        }}
+        style={{ background: 'var(--radial-glow)' }}
       />
 
       {/* Full-Viewport Interactive 60fps 3D WebGL Canvas */}
@@ -369,13 +375,14 @@ export default function App() {
         <CanvasErrorBoundary>
           <Canvas
             dpr={[1, 2]}
-            camera={{ position: [-2.25, 2.2, 16.6], fov: 44, near: 0.1, far: 120 }}
+            camera={{ position: [0, 1.9, 15.6], fov: 44, near: 0.1, far: 120 }}
             gl={{ antialias: true, powerPreference: 'high-performance' }}
           >
             <SceneEnvironment
               activeModule={activeModule}
               brainStep={brainStep}
               rnnMode={rnnMode}
+              theme={theme}
               resetCameraNonce={resetCameraNonce}
             />
 
@@ -386,6 +393,7 @@ export default function App() {
                 rnnProgress={rnnProgress}
                 hasStarted={raceHasStarted}
                 eli12={eli12}
+                theme={theme}
               />
             )}
 
@@ -399,6 +407,7 @@ export default function App() {
                 qkvMode={qkvMode}
                 showPosWaves={showPosWaves}
                 eli12={eli12}
+                theme={theme}
                 onSelectToken={setSelectedTokenIndex}
                 onHoverToken={setHoveredTokenIndex}
               />
@@ -413,6 +422,7 @@ export default function App() {
                 winnerIdx={winnerIdx}
                 launchToken={launchToken}
                 eli12={eli12}
+                theme={theme}
                 onClickCandidate={handleManualPickCandidate}
               />
             )}
@@ -420,17 +430,19 @@ export default function App() {
         </CanvasErrorBoundary>
       </div>
 
-      {/* Top Navigation & Global Controls */}
+      {/* Minimal Top Navigation */}
       <TopNavBar
         activeModule={activeModule}
         onSelectModule={handleSelectModule}
         eli12={eli12}
         onToggleEli12={() => setEli12((v) => !v)}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onResetCamera={() => setResetCameraNonce((n) => n + 1)}
         onOpenGlossary={() => setGlossaryOpen(true)}
       />
 
-      {/* Active Module Floating HUD */}
+      {/* Simplified Centered Bottom Dock + Slim Top Context Strip */}
       {activeModule === 'race' && (
         <RaceHud
           scenario={raceScenario}
@@ -442,6 +454,7 @@ export default function App() {
           hasStarted={raceHasStarted}
           speed={raceSpeed}
           eli12={eli12}
+          theme={theme}
           onTogglePlay={handleToggleRacePlay}
           onReset={handleResetRace}
           onScrub={handleScrubRace}
@@ -459,6 +472,7 @@ export default function App() {
           qkvMode={qkvMode}
           showPosWaves={showPosWaves}
           eli12={eli12}
+          theme={theme}
           onSelectStep={setBrainStep}
           onSelectPreset={handleSelectBrainPreset}
           onSubmitCustomSentence={handleSubmitCustomSentence}
@@ -481,6 +495,7 @@ export default function App() {
           isRolling={isRolling}
           autoGenerate={autoGenerate}
           eli12={eli12}
+          theme={theme}
           onSelectPrompt={handleSelectGenPrompt}
           onChangeTemperature={setTemperature}
           onChangeTopP={setTopP}
@@ -491,17 +506,12 @@ export default function App() {
         />
       )}
 
-      {/* Subtle Orbit Hint (Desktop Bottom Right) */}
-      <div className="pointer-events-none fixed right-4 bottom-4 z-20 hidden xl:flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[10px] text-slate-400 glass-pill">
-        <MousePointerClick className="h-3 w-3 text-cyan-400" />
-        <span>Drag to orbit · Scroll to zoom</span>
-      </div>
-
-      {/* Glossary Slide-Over Field Guide */}
+      {/* Quick Glossary Drawer */}
       <GlossaryDrawer
         open={glossaryOpen}
         onClose={() => setGlossaryOpen(false)}
         eli12={eli12}
+        theme={theme}
         onToggleEli12={() => setEli12((v) => !v)}
       />
     </div>

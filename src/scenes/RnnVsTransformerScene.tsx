@@ -6,19 +6,18 @@ import {
   computeRnnMemoryRetention,
   type RnnRaceScenario,
 } from '../data/rnnPresets';
+import { SCENE_THEMES, type ThemeMode } from '../theme';
 import type { RnnViewMode } from './SceneEnvironment';
 
 interface RnnVsTransformerSceneProps {
   scenario: RnnRaceScenario;
   mode: RnnViewMode;
-  rnnProgress: number; // Continuous 0 .. words.length - 1
+  rnnProgress: number;
   hasStarted: boolean;
   eli12: boolean;
+  theme: ThemeMode;
 }
 
-/**
- * Animated glowing photon pulses traveling along a 3D Bézier curve.
- */
 function AttentionBeamArc({
   start,
   end,
@@ -26,6 +25,7 @@ function AttentionBeamArc({
   color,
   weight,
   active,
+  theme,
   pulseCount = 3,
   dashed = false,
 }: {
@@ -35,10 +35,12 @@ function AttentionBeamArc({
   color: string;
   weight: number;
   active: boolean;
+  theme: ThemeMode;
   pulseCount?: number;
   dashed?: boolean;
 }) {
   const pulseRefs = useRef<Array<THREE.Mesh | null>>([]);
+  const palette = SCENE_THEMES[theme];
 
   const { curve, linePoints } = useMemo(() => {
     const mid = start.clone().add(end).multiplyScalar(0.5);
@@ -82,12 +84,12 @@ function AttentionBeamArc({
       <Line
         points={linePoints}
         color={color}
-        lineWidth={1.6}
+        lineWidth={1.7}
         dashed
         dashSize={0.28}
         gapSize={0.24}
         transparent
-        opacity={0.55}
+        opacity={theme === 'dark' ? 0.55 : 0.75}
       />
     );
   }
@@ -99,10 +101,10 @@ function AttentionBeamArc({
           <meshStandardMaterial
             color={color}
             emissive={color}
-            emissiveIntensity={1.2 + weight * 1.1}
+            emissiveIntensity={(1.1 + weight * 1.0) * palette.emissiveScale}
             transparent
-            opacity={0.35 + weight * 0.55}
-            roughness={0.2}
+            opacity={theme === 'dark' ? 0.38 + weight * 0.52 : 0.5 + weight * 0.42}
+            roughness={0.22}
           />
         </mesh>
       )}
@@ -113,8 +115,8 @@ function AttentionBeamArc({
             pulseRefs.current[idx] = el;
           }}
         >
-          <sphereGeometry args={[0.065 + weight * 0.055, 14, 14]} />
-          <meshBasicMaterial color="#ffffff" />
+          <sphereGeometry args={[0.065 + weight * 0.05, 14, 14]} />
+          <meshBasicMaterial color={theme === 'dark' ? '#ffffff' : color} />
         </mesh>
       ))}
     </group>
@@ -127,30 +129,32 @@ export function RnnVsTransformerScene({
   rnnProgress,
   hasStarted,
   eli12,
+  theme,
 }: RnnVsTransformerSceneProps) {
+  const palette = SCENE_THEMES[theme];
+  const isLight = theme === 'light';
+
   const words = scenario.words;
   const count = words.length;
-  const spacing = count > 13 ? 1.08 : 1.24;
+  const spacing = count > 13 ? 1.14 : 1.28;
   const xStart = -((count - 1) * spacing) / 2;
-
   const getX = (idx: number) => xStart + idx * spacing;
 
   const showRnn = mode === 'side-by-side' || mode === 'rnn';
   const showTransformer = mode === 'side-by-side' || mode === 'transformer';
 
-  const rnnY = mode === 'side-by-side' ? 2.15 : 0.35;
+  const rnnY = mode === 'side-by-side' ? 2.1 : 0.35;
   const tfY = mode === 'side-by-side' ? -1.45 : 0.35;
 
   const memoryRetention = computeRnnMemoryRetention(scenario, rnnProgress);
   const rnnAtOrPastTarget = rnnProgress >= scenario.targetIndex - 0.15;
   const rnnSphereX = getX(Math.min(rnnProgress, count - 1));
 
-  // Color shifts smoothly from radiant rose-amber (strong memory) -> muted gray-red (faded memory)
   const rnnMemoryColor = useMemo(() => {
-    const strong = new THREE.Color('#fb7185');
-    const faded = new THREE.Color('#475569');
+    const strong = new THREE.Color(palette.rose);
+    const faded = new THREE.Color(isLight ? '#94a3b8' : '#475569');
     return faded.clone().lerp(strong, Math.pow(memoryRetention, 0.7));
-  }, [memoryRetention]);
+  }, [memoryRetention, palette.rose, isLight]);
 
   const rnnOrbRef = useRef<THREE.Mesh>(null);
   const rnnHaloRef = useRef<THREE.Mesh>(null);
@@ -181,9 +185,9 @@ export function RnnVsTransformerScene({
       if (hasStarted && tfFlashTime.current < 1.2) {
         const p = tfFlashTime.current / 1.2;
         parallelWaveRef.current.visible = true;
-        parallelWaveRef.current.scale.set(1 + p * 0.16, 1 + p * 3.8, 1);
+        parallelWaveRef.current.scale.set(1 + p * 0.16, 1 + p * 3.6, 1);
         const mat = parallelWaveRef.current.material as THREE.MeshBasicMaterial;
-        mat.opacity = (1 - p) * 0.42;
+        mat.opacity = (1 - p) * (isLight ? 0.28 : 0.4);
       } else {
         parallelWaveRef.current.visible = false;
       }
@@ -214,27 +218,34 @@ export function RnnVsTransformerScene({
       {/* ==================== RNN SEQUENTIAL TRACK ==================== */}
       {showRnn && (
         <group position={[0, rnnY, 0]}>
-          {/* Track Label Above Start */}
           <Html
             position={[xStart + 1.55, 1.15, 0]}
             center
             style={{ pointerEvents: 'none' }}
           >
-            <div className="whitespace-nowrap flex items-center gap-2 rounded-lg border border-rose-500/35 bg-[#0a0f1d]/90 px-2.5 py-1 shadow-lg backdrop-blur-md">
-              <span className="h-2 w-2 rounded-full bg-rose-400 shadow-[0_0_8px_#fb7185]" />
-              <span className="font-display text-[11px] font-semibold uppercase tracking-wider text-rose-200">
-                {eli12 ? 'Old Way: RNN (1 Word at a Time)' : 'RNN · Sequential O(n)'}
+            <div
+              className={`whitespace-nowrap flex items-center gap-2 rounded-full border px-2.5 py-1 shadow-sm backdrop-blur-md ${
+                isLight
+                  ? 'border-rose-300 bg-white/90 text-rose-700'
+                  : 'border-rose-500/35 bg-[#0a0f1d]/90 text-rose-200'
+              }`}
+            >
+              <span className="h-2 w-2 rounded-full bg-rose-500" />
+              <span className="font-display text-[11px] font-semibold">
+                {eli12 ? 'Old Way: RNN (1 Word at a Time)' : 'RNN · Sequential'}
               </span>
             </div>
           </Html>
 
-          {/* Sequential Rail */}
           <mesh position={[0, -0.35, 0]}>
             <boxGeometry args={[railHalfW * 2, 0.045, 0.08]} />
-            <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.4} />
+            <meshStandardMaterial
+              color={palette.railNeutral}
+              metalness={0.35}
+              roughness={0.45}
+            />
           </mesh>
 
-          {/* Traversed Fading Progress Trail */}
           {hasStarted && (
             <mesh
               position={[
@@ -253,12 +264,11 @@ export function RnnVsTransformerScene({
               <meshStandardMaterial
                 color={rnnMemoryColor}
                 emissive={rnnMemoryColor}
-                emissiveIntensity={0.65}
+                emissiveIntensity={0.6 * palette.emissiveScale}
               />
             </mesh>
           )}
 
-          {/* Word Nodes along RNN Track */}
           {words.map((word, idx) => {
             const x = getX(idx);
             const isSource = idx === scenario.sourceIndex;
@@ -267,48 +277,53 @@ export function RnnVsTransformerScene({
             const isCurrent = hasStarted && Math.abs(rnnProgress - idx) < 0.45;
 
             const baseColor = isSource
-              ? '#f59e0b'
+              ? palette.amber
               : isTarget
-                ? '#fb7185'
+                ? palette.rose
                 : isCurrent
-                  ? '#fda4af'
+                  ? '#fb7185'
                   : isPassed
-                    ? '#475569'
-                    : '#1e293b';
+                    ? palette.nodePassed
+                    : palette.nodeInactive;
 
             return (
               <group key={`rnn-${idx}`} position={[x, 0, 0]}>
-                <mesh position={[0, 0, 0]}>
+                <mesh>
                   <boxGeometry args={[0.92, 0.56, 0.28]} />
                   <meshStandardMaterial
                     color={baseColor}
                     emissive={baseColor}
                     emissiveIntensity={
-                      isCurrent ? 0.9 : isSource ? 0.55 : isTarget && isPassed ? 0.55 : 0.14
+                      (isCurrent ? 0.9 : isSource ? 0.55 : isTarget && isPassed ? 0.55 : 0.14) *
+                      palette.emissiveScale
                     }
-                    roughness={0.3}
-                    metalness={0.4}
+                    roughness={0.28}
+                    metalness={isLight ? 0.15 : 0.4}
                     transparent
-                    opacity={isPassed || isSource || isTarget ? 0.92 : 0.48}
+                    opacity={isPassed || isSource || isTarget ? 0.94 : isLight ? 0.72 : 0.48}
                   />
                 </mesh>
 
-                <Html
-                  position={[0, -0.58, 0.15]}
-                  center
-                  style={{ pointerEvents: 'none' }}
-                >
+                <Html position={[0, -0.58, 0.15]} center style={{ pointerEvents: 'none' }}>
                   <div
-                    className={`select-none font-mono text-[11px] font-medium px-1.5 py-0.5 rounded transition-colors ${
+                    className={`select-none font-mono text-[11px] font-medium px-1.5 py-0.5 rounded ${
                       isSource
-                        ? 'text-amber-300 bg-amber-500/15 border border-amber-400/40'
+                        ? isLight
+                          ? 'text-amber-800 bg-amber-100 border border-amber-300'
+                          : 'text-amber-300 bg-amber-500/15 border border-amber-400/40'
                         : isTarget
-                          ? 'text-rose-300 bg-rose-500/15 border border-rose-400/40'
+                          ? isLight
+                            ? 'text-rose-700 bg-rose-100 border border-rose-300'
+                            : 'text-rose-300 bg-rose-500/15 border border-rose-400/40'
                           : isCurrent
-                            ? 'text-white bg-rose-500/25'
-                            : isPassed
-                              ? 'text-slate-400'
-                              : 'text-slate-500'
+                            ? isLight
+                              ? 'text-rose-900 bg-rose-200/80'
+                              : 'text-white bg-rose-500/25'
+                            : isLight
+                              ? 'text-slate-600'
+                              : isPassed
+                                ? 'text-slate-400'
+                                : 'text-slate-500'
                     }`}
                   >
                     {word}
@@ -318,7 +333,6 @@ export function RnnVsTransformerScene({
             );
           })}
 
-          {/* Crawling Hidden-State Data Sphere + Live Fading Memory Bar */}
           {hasStarted && (
             <group position={[rnnSphereX, 0.72, 0.12]}>
               <mesh ref={rnnOrbRef}>
@@ -326,8 +340,8 @@ export function RnnVsTransformerScene({
                 <meshStandardMaterial
                   color={rnnMemoryColor}
                   emissive={rnnMemoryColor}
-                  emissiveIntensity={1.6}
-                  roughness={0.15}
+                  emissiveIntensity={1.5 * palette.emissiveScale}
+                  roughness={0.2}
                 />
               </mesh>
               <mesh ref={rnnHaloRef}>
@@ -339,24 +353,27 @@ export function RnnVsTransformerScene({
                 />
               </mesh>
 
-              {/* Floating 3D Memory Bar above the crawling sphere */}
-              <Html
-                position={[0, 0.92, 0]}
-                center
-                style={{ pointerEvents: 'none' }}
-              >
-                <div className="w-36 rounded-lg border border-slate-700/80 bg-[#070b14]/92 px-2.5 py-1.5 shadow-xl backdrop-blur-md">
+              <Html position={[0, 0.92, 0]} center style={{ pointerEvents: 'none' }}>
+                <div
+                  className={`w-36 rounded-xl border px-2.5 py-1.5 shadow-md backdrop-blur-md ${
+                    isLight
+                      ? 'border-slate-200 bg-white/95 text-slate-800'
+                      : 'border-slate-700/80 bg-[#070b14]/92 text-slate-200'
+                  }`}
+                >
                   <div className="flex items-center justify-between text-[10px] font-mono">
-                    <span className="text-slate-400 truncate">
+                    <span className={isLight ? 'text-slate-500 truncate' : 'text-slate-400 truncate'}>
                       "{words[scenario.sourceIndex]}" mem
                     </span>
                     <span
                       className={
                         memoryRetention > 0.5
-                          ? 'text-amber-300 font-semibold'
-                          : memoryRetention > 0.2
-                            ? 'text-rose-300 font-semibold'
-                            : 'text-slate-400 font-semibold'
+                          ? isLight
+                            ? 'text-amber-700 font-semibold'
+                            : 'text-amber-300 font-semibold'
+                          : isLight
+                            ? 'text-rose-600 font-semibold'
+                            : 'text-rose-300 font-semibold'
                       }
                     >
                       {rnnProgress < scenario.sourceIndex
@@ -364,7 +381,11 @@ export function RnnVsTransformerScene({
                         : `${Math.round(memoryRetention * 100)}%`}
                     </span>
                   </div>
-                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className={`mt-1 h-1.5 w-full overflow-hidden rounded-full ${
+                      isLight ? 'bg-slate-200' : 'bg-slate-800'
+                    }`}
+                  >
                     <div
                       className="h-full rounded-full transition-all duration-100"
                       style={{
@@ -376,7 +397,7 @@ export function RnnVsTransformerScene({
                         background:
                           memoryRetention > 0.45
                             ? 'linear-gradient(90deg, #f59e0b, #fb7185)'
-                            : 'linear-gradient(90deg, #fb7185, #475569)',
+                            : 'linear-gradient(90deg, #e11d48, #64748b)',
                       }}
                     />
                   </div>
@@ -387,31 +408,33 @@ export function RnnVsTransformerScene({
         </group>
       )}
 
-      {/* Weak Broken RNN Attempt Arc when RNN reaches target */}
       {showRnn && hasStarted && rnnAtOrPastTarget && (
         <group>
           <AttentionBeamArc
             start={targetVecRnn}
             end={sourceVecRnn}
             height={1.45}
-            color="#fb7185"
+            color={palette.rose}
             weight={0.2}
             active
+            theme={theme}
             dashed
           />
           <Html
-            position={[
-              (targetVecRnn.x + sourceVecRnn.x) / 2,
-              rnnY + 1.48,
-              0.3,
-            ]}
+            position={[(targetVecRnn.x + sourceVecRnn.x) / 2, rnnY + 1.48, 0.3]}
             center
             style={{ pointerEvents: 'none' }}
           >
-            <div className="whitespace-nowrap rounded-full border border-rose-500/40 bg-[#0b0f1b]/90 px-2.5 py-0.5 font-mono text-[10px] text-rose-300 shadow-lg">
+            <div
+              className={`whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-[10px] shadow-sm ${
+                isLight
+                  ? 'border-rose-300 bg-white/95 text-rose-700'
+                  : 'border-rose-500/40 bg-[#0b0f1b]/90 text-rose-300'
+              }`}
+            >
               {eli12
                 ? `Barely remembers "${words[scenario.sourceIndex]}" (${Math.round(memoryRetention * 100)}%)`
-                : `Vanishing memory · ${Math.round(memoryRetention * 100)}% retained`}
+                : `Memory faded · ${Math.round(memoryRetention * 100)}% retained`}
             </div>
           </Html>
         </group>
@@ -420,44 +443,46 @@ export function RnnVsTransformerScene({
       {/* ==================== TRANSFORMER PARALLEL TRACK ==================== */}
       {showTransformer && (
         <group position={[0, tfY, 0]}>
-          {/* Track Label Above Start */}
           <Html
             position={[xStart + 1.7, 1.15, 0]}
             center
             style={{ pointerEvents: 'none' }}
           >
-            <div className="whitespace-nowrap flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-[#07111e]/90 px-2.5 py-1 shadow-lg backdrop-blur-md">
-              <span className="h-2 w-2 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]" />
-              <span className="font-display text-[11px] font-semibold uppercase tracking-wider text-cyan-200">
-                {eli12 ? 'New Way: Transformer (All at Once!)' : 'Transformer · Parallel O(1)'}
+            <div
+              className={`whitespace-nowrap flex items-center gap-2 rounded-full border px-2.5 py-1 shadow-sm backdrop-blur-md ${
+                isLight
+                  ? 'border-sky-300 bg-white/90 text-sky-700'
+                  : 'border-cyan-400/40 bg-[#07111e]/90 text-cyan-200'
+              }`}
+            >
+              <span className="h-2 w-2 rounded-full bg-sky-500" />
+              <span className="font-display text-[11px] font-semibold">
+                {eli12 ? 'New Way: Transformer (All at Once!)' : 'Transformer · Parallel'}
               </span>
             </div>
           </Html>
 
-          {/* Parallel Light Bus */}
           <mesh position={[0, -0.35, 0]}>
             <boxGeometry args={[railHalfW * 2, 0.05, 0.1]} />
             <meshStandardMaterial
-              color={hasStarted ? '#0891b2' : '#1e293b'}
-              emissive={hasStarted ? '#22d3ee' : '#000000'}
-              emissiveIntensity={hasStarted ? 0.75 : 0}
-              metalness={0.5}
-              roughness={0.3}
+              color={hasStarted ? palette.cyan : palette.railNeutral}
+              emissive={hasStarted ? palette.cyan : '#000000'}
+              emissiveIntensity={hasStarted ? 0.65 * palette.emissiveScale : 0}
+              metalness={isLight ? 0.2 : 0.45}
+              roughness={0.35}
             />
           </mesh>
 
-          {/* Simultaneous Flash Plane */}
           <mesh ref={parallelWaveRef} position={[0, 0.1, -0.15]} visible={false}>
             <planeGeometry args={[railHalfW * 2, 0.9]} />
             <meshBasicMaterial
-              color="#22d3ee"
+              color={palette.cyan}
               transparent
               opacity={0.3}
               side={THREE.DoubleSide}
             />
           </mesh>
 
-          {/* Word Nodes along Transformer Track — ALL ignite simultaneously */}
           {words.map((word, idx) => {
             const x = getX(idx);
             const isSource = idx === scenario.sourceIndex;
@@ -466,17 +491,19 @@ export function RnnVsTransformerScene({
 
             const color = !hasStarted
               ? isSource
-                ? '#b45309'
+                ? palette.amber
                 : isTarget
-                  ? '#0e7490'
-                  : '#1e293b'
+                  ? palette.cyan
+                  : palette.nodeInactive
               : isSource
-                ? '#f59e0b'
+                ? palette.amber
                 : isTarget
-                  ? '#22d3ee'
+                  ? palette.cyan
                   : isSecondary
-                    ? '#a78bfa'
-                    : '#0ea5e9';
+                    ? palette.violet
+                    : isLight
+                      ? '#38bdf8'
+                      : '#0ea5e9';
 
             const liftY = hasStarted ? (isSource || isTarget ? 0.24 : 0.12) : 0;
 
@@ -488,46 +515,47 @@ export function RnnVsTransformerScene({
                     color={color}
                     emissive={color}
                     emissiveIntensity={
-                      !hasStarted
+                      (!hasStarted
                         ? 0.16
                         : isSource || isTarget
-                          ? 1.15
+                          ? 1.1
                           : isSecondary
-                            ? 0.7
-                            : 0.42
+                            ? 0.65
+                            : 0.4) * palette.emissiveScale
                     }
-                    roughness={0.2}
-                    metalness={0.45}
+                    roughness={0.22}
+                    metalness={isLight ? 0.15 : 0.4}
                   />
                 </mesh>
 
-                {/* Subtle parallel beacon ring under every lit node */}
                 {hasStarted && (
                   <mesh position={[0, -0.42, 0]} rotation={[Math.PI / 2, 0, 0]}>
                     <ringGeometry args={[0.26, 0.34, 24]} />
                     <meshBasicMaterial
-                      color={isSource ? '#f59e0b' : '#22d3ee'}
+                      color={isSource ? palette.amber : palette.cyan}
                       transparent
-                      opacity={isSource || isTarget ? 0.85 : 0.3}
+                      opacity={isSource || isTarget ? 0.8 : 0.28}
                       side={THREE.DoubleSide}
                     />
                   </mesh>
                 )}
 
-                <Html
-                  position={[0, -0.68, 0.15]}
-                  center
-                  style={{ pointerEvents: 'none' }}
-                >
+                <Html position={[0, -0.68, 0.15]} center style={{ pointerEvents: 'none' }}>
                   <div
-                    className={`select-none font-mono text-[11px] font-medium px-1.5 py-0.5 rounded transition-colors ${
+                    className={`select-none font-mono text-[11px] font-medium px-1.5 py-0.5 rounded ${
                       isSource
-                        ? 'text-amber-300 bg-amber-500/20 border border-amber-400/50 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
+                        ? isLight
+                          ? 'text-amber-800 bg-amber-100 border border-amber-300'
+                          : 'text-amber-300 bg-amber-500/20 border border-amber-400/50'
                         : isTarget
-                          ? 'text-cyan-200 bg-cyan-500/25 border border-cyan-400/60 shadow-[0_0_12px_rgba(34,211,238,0.4)]'
-                          : hasStarted
-                            ? 'text-cyan-100/90'
-                            : 'text-slate-400'
+                          ? isLight
+                            ? 'text-sky-800 bg-sky-100 border border-sky-300'
+                            : 'text-cyan-200 bg-cyan-500/25 border border-cyan-400/60'
+                          : isLight
+                            ? 'text-slate-700'
+                            : hasStarted
+                              ? 'text-cyan-100/90'
+                              : 'text-slate-400'
                     }`}
                   >
                     {word}
@@ -539,21 +567,19 @@ export function RnnVsTransformerScene({
         </group>
       )}
 
-      {/* Instantaneous Direct Attention Beams on Transformer Track */}
       {showTransformer && hasStarted && (
         <group>
-          {/* Primary beam: Target ("it") -> Source ("trophy") */}
           <AttentionBeamArc
             start={targetVecTf}
             end={sourceVecTf}
             height={mode === 'side-by-side' ? 2.15 : 2.8}
-            color="#22d3ee"
+            color={palette.cyan}
             weight={0.96}
             active
+            theme={theme}
             pulseCount={4}
           />
 
-          {/* Secondary contextual beams */}
           {scenario.secondaryLinks.map((sec) => {
             const secVec = new THREE.Vector3(getX(sec.index), tfY + 0.42, 0);
             return (
@@ -562,15 +588,15 @@ export function RnnVsTransformerScene({
                 start={targetVecTf}
                 end={secVec}
                 height={1.0 + sec.weight * 1.4}
-                color="#a78bfa"
+                color={palette.violet}
                 weight={sec.weight}
                 active
+                theme={theme}
                 pulseCount={2}
               />
             );
           })}
 
-          {/* Crisp 0% Decay Pill Badge on Primary Beam */}
           <Html
             position={[
               (targetVecTf.x + sourceVecTf.x) / 2,
@@ -580,11 +606,25 @@ export function RnnVsTransformerScene({
             center
             style={{ pointerEvents: 'none' }}
           >
-            <div className="whitespace-nowrap flex items-center gap-1.5 rounded-full border border-cyan-400/55 bg-[#061220]/92 px-3 py-1 font-mono text-[11px] font-semibold text-cyan-200 shadow-[0_0_24px_rgba(34,211,238,0.35)] backdrop-blur-md">
-              <span className="text-amber-300">"{words[scenario.targetIndex]}"</span>
-              <span className="text-cyan-400">→</span>
-              <span className="text-amber-300">"{words[scenario.sourceIndex]}"</span>
-              <span className="ml-1 rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] text-cyan-300">
+            <div
+              className={`whitespace-nowrap flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold shadow-sm backdrop-blur-md ${
+                isLight
+                  ? 'border-sky-300 bg-white/95 text-slate-800'
+                  : 'border-cyan-400/55 bg-[#061220]/92 text-cyan-200'
+              }`}
+            >
+              <span className={isLight ? 'text-amber-700' : 'text-amber-300'}>
+                "{words[scenario.targetIndex]}"
+              </span>
+              <span className={isLight ? 'text-sky-600' : 'text-cyan-400'}>→</span>
+              <span className={isLight ? 'text-amber-700' : 'text-amber-300'}>
+                "{words[scenario.sourceIndex]}"
+              </span>
+              <span
+                className={`ml-1 rounded px-1.5 py-0.5 text-[10px] ${
+                  isLight ? 'bg-sky-100 text-sky-700' : 'bg-cyan-500/20 text-cyan-300'
+                }`}
+              >
                 {eli12 ? 'Instant · 0% forgotten' : 'Step 1 · 96% direct'}
               </span>
             </div>

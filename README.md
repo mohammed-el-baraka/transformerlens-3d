@@ -38,8 +38,10 @@ Explore 4 curated linguistic puzzles (including dual-meaning **"bank"** polysemy
 ---
 
 ## Beginner-Friendly Polish
+- **Light & Dark Mode:** Switch seamlessly between obsidian Dark Mode and gallery-paper Light Mode — updating both the UI surfaces and 3D WebGL lighting, backdrop, floor grid, and token cards.
+- **Minimal, Distraction-Free Layout:** Open centered 3D stage with a slim top switcher and single bottom dock (no cluttered sidebars).
 - **"Explain Like I'm 12" (ELI12) Toggle:** Instantly switches all takeaways, labels, and concept cards between crisp ML intuition and everyday analogies.
-- **Inline Micro-Tooltips & Field Guide Drawer:** Hover or click dotted terms (*Token*, *Positional Encoding*, *Embedding*, *Self-Attention*, *Q/K/V*, *Logits*, *Softmax*, *Temperature*, *Top-p*) anywhere in the interface.
+- **Inline Micro-Tooltips & Glossary Drawer:** Hover or click dotted terms (*Token*, *Positional Encoding*, *Embedding*, *Self-Attention*, *Q/K/V*, *Logits*, *Softmax*, *Temperature*, *Top-p*) anywhere in the interface.
 - **Keyboard Shortcuts:** Press `1`, `2`, `3` to jump between modules, and `Space` to play/pause the RNN race or roll the next token.
 
 ---

@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Grid, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import { SCENE_THEMES, type ThemeMode } from '../theme';
 
 export type ActiveModule = 'race' | 'brain' | 'generate';
 export type BrainStep = 'tokenize' | 'embed' | 'attention';
@@ -17,62 +18,69 @@ function getCameraPreset(
   module: ActiveModule,
   brainStep: BrainStep,
   rnnMode: RnnViewMode,
-  isDesktop: boolean
+  isMobile: boolean
 ): CameraPreset {
-  const desktopShiftX = isDesktop ? -2.25 : 0;
+  const distScale = isMobile ? 1.24 : 1.0;
 
   if (module === 'race') {
     if (rnnMode === 'side-by-side') {
       return {
-        position: [desktopShiftX, 2.2, isDesktop ? 16.6 : 20.5],
-        target: [desktopShiftX, 0.35, 0],
+        position: [0, 1.9, 15.6 * distScale],
+        target: [0, 0.2, 0],
       };
     }
     return {
-      position: [desktopShiftX, 2.3, isDesktop ? 14.5 : 18.5],
-      target: [desktopShiftX, 0.35, 0],
+      position: [0, 2.0, 13.6 * distScale],
+      target: [0, 0.25, 0],
     };
   }
   if (module === 'brain') {
     if (brainStep === 'tokenize') {
       return {
-        position: [desktopShiftX, 1.9, isDesktop ? 15.0 : 18.5],
-        target: [desktopShiftX, 0.2, 0],
+        position: [0, 1.7, 13.8 * distScale],
+        target: [0, 0.0, 0],
       };
     }
     if (brainStep === 'embed') {
       return {
-        position: [isDesktop ? 5.6 : 7.4, 4.6, isDesktop ? 11.4 : 13.5],
-        target: [isDesktop ? -1.55 : 0, 0.3, 0],
+        position: [7.2 * distScale, 4.4, 10.2 * distScale],
+        target: [0, 0.1, 0],
       };
     }
     return {
-      position: [desktopShiftX, 5.8, isDesktop ? 13.8 : 17.2],
-      target: [desktopShiftX, 0.8, 0.35],
+      position: [0, 5.4, 12.6 * distScale],
+      target: [0, 0.5, 0.25],
     };
   }
   // module === 'generate'
   return {
-    position: [desktopShiftX * 0.92, 4.0, isDesktop ? 15.2 : 18.8],
-    target: [desktopShiftX * 0.92, 2.15, 0],
+    position: [0, 3.8, 13.8 * distScale],
+    target: [0, 1.75, 0],
   };
 }
 
-function AmbientStarfield() {
+function AmbientParticles({ theme }: { theme: ThemeMode }) {
   const pointsRef = useRef<THREE.Points>(null);
 
   const { positions, colors } = useMemo(() => {
-    const count = 420;
+    const count = 340;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
-    const palette = [
-      new THREE.Color('#38bdf8'),
-      new THREE.Color('#a78bfa'),
-      new THREE.Color('#64748b'),
-      new THREE.Color('#f59e0b'),
-    ];
+    const palette =
+      theme === 'dark'
+        ? [
+            new THREE.Color('#38bdf8'),
+            new THREE.Color('#a78bfa'),
+            new THREE.Color('#64748b'),
+            new THREE.Color('#f59e0b'),
+          ]
+        : [
+            new THREE.Color('#94a3b8'),
+            new THREE.Color('#38bdf8'),
+            new THREE.Color('#a78bfa'),
+            new THREE.Color('#cbd5e1'),
+          ];
 
-    // Deterministic LCG for zero hydration jitter
     let seed = 1337;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) % 4294967296;
@@ -80,7 +88,7 @@ function AmbientStarfield() {
     };
 
     for (let i = 0; i < count; i++) {
-      const r = 18 + rand() * 34;
+      const r = 18 + rand() * 32;
       const theta = rand() * Math.PI * 2;
       const phi = Math.acos(2 * rand() - 1);
       pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
@@ -93,32 +101,26 @@ function AmbientStarfield() {
       col[i * 3 + 2] = c.b;
     }
     return { positions: pos, colors: col };
-  }, []);
+  }, [theme]);
 
   useFrame((_, delta) => {
     if (pointsRef.current) {
       const dt = Math.min(delta, 0.05);
-      pointsRef.current.rotation.y += dt * 0.012;
+      pointsRef.current.rotation.y += dt * 0.01;
     }
   });
 
   return (
     <points ref={pointsRef}>
       <bufferGeometry>
-        <bufferAttribute
-          attach="attributes-position"
-          args={[positions, 3]}
-        />
-        <bufferAttribute
-          attach="attributes-color"
-          args={[colors, 3]}
-        />
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+        <bufferAttribute attach="attributes-color" args={[colors, 3]} />
       </bufferGeometry>
       <pointsMaterial
-        size={0.09}
+        size={theme === 'dark' ? 0.085 : 0.075}
         vertexColors
         transparent
-        opacity={0.55}
+        opacity={theme === 'dark' ? 0.48 : 0.34}
         sizeAttenuation
         depthWrite={false}
       />
@@ -130,6 +132,7 @@ interface SceneEnvironmentProps {
   activeModule: ActiveModule;
   brainStep: BrainStep;
   rnnMode: RnnViewMode;
+  theme: ThemeMode;
   resetCameraNonce: number;
 }
 
@@ -137,22 +140,24 @@ export function SceneEnvironment({
   activeModule,
   brainStep,
   rnnMode,
+  theme,
   resetCameraNonce,
 }: SceneEnvironmentProps) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const { camera, size } = useThree();
-  const isDesktop = size.width >= 1024;
+  const isMobile = size.width < 768;
+  const palette = SCENE_THEMES[theme];
 
-  const desiredPos = useRef(new THREE.Vector3(-2.25, 2.2, 16.6));
-  const desiredTarget = useRef(new THREE.Vector3(-2.25, 0.35, 0));
+  const desiredPos = useRef(new THREE.Vector3(0, 1.9, 15.6));
+  const desiredTarget = useRef(new THREE.Vector3(0, 0.2, 0));
   const isTransitioning = useRef(true);
 
   useEffect(() => {
-    const preset = getCameraPreset(activeModule, brainStep, rnnMode, isDesktop);
+    const preset = getCameraPreset(activeModule, brainStep, rnnMode, isMobile);
     desiredPos.current.set(...preset.position);
     desiredTarget.current.set(...preset.target);
     isTransitioning.current = true;
-  }, [activeModule, brainStep, rnnMode, isDesktop, resetCameraNonce]);
+  }, [activeModule, brainStep, rnnMode, isMobile, resetCameraNonce]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -175,34 +180,60 @@ export function SceneEnvironment({
     }
   });
 
-  const floorY = activeModule === 'generate' ? -0.45 : activeModule === 'brain' && brainStep === 'embed' ? -3.8 : -3.4;
+  const floorY =
+    activeModule === 'generate'
+      ? -0.45
+      : activeModule === 'brain' && brainStep === 'embed'
+        ? -3.8
+        : -3.4;
 
   return (
     <>
-      <color attach="background" args={['#05070c']} />
-      <fogExp2 attach="fog" args={['#05070c', 0.024]} />
+      <color attach="background" args={[palette.bg]} />
+      <fogExp2 attach="fog" args={[palette.fog, theme === 'dark' ? 0.022 : 0.018]} />
 
-      {/* Studio Cyber-Minimalist Lighting */}
-      <ambientLight intensity={0.48} color="#cbd5e1" />
-      <directionalLight position={[10, 14, 12]} intensity={1.15} color="#f8fafc" />
-      <pointLight position={[-10, 6, 8]} intensity={1.6} distance={34} color="#22d3ee" />
-      <pointLight position={[10, -3, -8]} intensity={1.1} distance={30} color="#a78bfa" />
-      <pointLight position={[0, 8, -10]} intensity={0.9} distance={28} color="#f59e0b" />
+      {/* Studio Lighting adapted to Dark / Light theme */}
+      <ambientLight
+        intensity={theme === 'dark' ? 0.5 : 0.92}
+        color={theme === 'dark' ? '#cbd5e1' : '#ffffff'}
+      />
+      <directionalLight
+        position={[10, 14, 12]}
+        intensity={theme === 'dark' ? 1.15 : 1.35}
+        color="#ffffff"
+      />
+      <pointLight
+        position={[-10, 6, 8]}
+        intensity={theme === 'dark' ? 1.5 : 0.65}
+        distance={34}
+        color={palette.cyan}
+      />
+      <pointLight
+        position={[10, -3, -8]}
+        intensity={theme === 'dark' ? 1.0 : 0.5}
+        distance={30}
+        color={palette.violet}
+      />
+      <pointLight
+        position={[0, 8, -10]}
+        intensity={theme === 'dark' ? 0.85 : 0.45}
+        distance={28}
+        color={palette.amber}
+      />
 
-      <AmbientStarfield />
+      <AmbientParticles theme={theme} />
 
-      {/* Architectural Coordinate Floor */}
       <Grid
         position={[0, floorY, 0]}
         args={[48, 48]}
         cellSize={1}
         cellThickness={0.55}
-        cellColor="#132038"
+        cellColor={palette.gridCell}
         sectionSize={4}
-        sectionThickness={1.0}
-        sectionColor="#1e3456"
+        sectionThickness={0.95}
+        sectionColor={palette.gridSection}
         fadeDistance={34}
-        fadeStrength={1.6}
+        fadeStrength={1.65}
         followCamera={false}
       />
 

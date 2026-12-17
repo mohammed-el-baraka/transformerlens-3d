@@ -11,6 +11,7 @@ import {
   type SentenceAnalysis,
   type TokenAnalysis,
 } from '../data/transformerEngine';
+import { SCENE_THEMES, type ThemeMode } from '../theme';
 import type { BrainStep } from './SceneEnvironment';
 
 interface InsideBrainSceneProps {
@@ -22,26 +23,26 @@ interface InsideBrainSceneProps {
   qkvMode: boolean;
   showPosWaves: boolean;
   eli12: boolean;
+  theme: ThemeMode;
   onSelectToken: (idx: number) => void;
   onHoverToken: (idx: number | null) => void;
 }
 
-/**
- * 3D sinusoidal Positional Encoding ring wrapping each token in Step A.
- * Each position index creates a visibly distinct frequency/phase wave!
- */
 function PositionalWaveRing({
   posIndex,
   peVector,
   color,
   highlighted,
+  theme,
 }: {
   posIndex: number;
   peVector: number[];
   color: string;
   highlighted: boolean;
+  theme: ThemeMode;
 }) {
   const ringRef = useRef<THREE.Mesh>(null);
+  const palette = SCENE_THEMES[theme];
 
   const geometry = useMemo(() => {
     const pts: THREE.Vector3[] = [];
@@ -86,19 +87,15 @@ function PositionalWaveRing({
       <meshStandardMaterial
         color={color}
         emissive={color}
-        emissiveIntensity={highlighted ? 1.5 : 0.85}
+        emissiveIntensity={(highlighted ? 1.4 : 0.8) * palette.emissiveScale}
         transparent
-        opacity={highlighted ? 0.95 : 0.68}
-        roughness={0.2}
+        opacity={highlighted ? 0.95 : 0.72}
+        roughness={0.22}
       />
     </mesh>
   );
 }
 
-/**
- * Curved 3D Self-Attention Bézier beam between Query and Key tokens,
- * supporting emerald Value orbs streaming back into the Query when Q/K/V mode is active.
- */
 function SelfAttentionArc({
   queryPos,
   keyPos,
@@ -106,6 +103,7 @@ function SelfAttentionArc({
   color,
   qkvMode,
   isPrimary,
+  theme,
   headOffset = 0,
 }: {
   queryPos: [number, number, number];
@@ -114,9 +112,12 @@ function SelfAttentionArc({
   color: string;
   qkvMode: boolean;
   isPrimary: boolean;
+  theme: ThemeMode;
   headOffset?: number;
 }) {
   const orbRefs = useRef<Array<THREE.Mesh | null>>([]);
+  const palette = SCENE_THEMES[theme];
+  const isLight = theme === 'light';
 
   const { curve, tubeGeo, midPoint } = useMemo(() => {
     const start = new THREE.Vector3(...keyPos);
@@ -144,7 +145,6 @@ function SelfAttentionArc({
     for (let i = 0; i < orbCount; i++) {
       const m = orbRefs.current[i];
       if (!m) continue;
-      // Flows from Key -> Query (Value flowing back to enrich the Query word!)
       const u = (t + i / orbCount) % 1;
       const p = curve.getPointAt(u);
       m.position.copy(p);
@@ -153,7 +153,7 @@ function SelfAttentionArc({
     }
   });
 
-  const beamColor = qkvMode ? '#34d399' : color;
+  const beamColor = qkvMode ? palette.emerald : color;
 
   return (
     <group>
@@ -161,10 +161,10 @@ function SelfAttentionArc({
         <meshStandardMaterial
           color={beamColor}
           emissive={beamColor}
-          emissiveIntensity={0.85 + weight * 1.4}
+          emissiveIntensity={(0.85 + weight * 1.3) * palette.emissiveScale}
           transparent
-          opacity={Math.min(0.92, 0.18 + weight * 0.9)}
-          roughness={0.2}
+          opacity={Math.min(0.92, (isLight ? 0.34 : 0.2) + weight * 0.85)}
+          roughness={0.22}
         />
       </mesh>
 
@@ -176,20 +176,26 @@ function SelfAttentionArc({
           }}
         >
           <sphereGeometry
-            args={[qkvMode ? 0.075 + weight * 0.055 : 0.05 + weight * 0.045, 12, 12]}
+            args={[qkvMode ? 0.075 + weight * 0.05 : 0.05 + weight * 0.045, 12, 12]}
           />
-          <meshBasicMaterial color={qkvMode ? '#6ee7b7' : '#ffffff'} />
+          <meshBasicMaterial
+            color={qkvMode ? (isLight ? '#059669' : '#6ee7b7') : isLight ? beamColor : '#ffffff'}
+          />
         </mesh>
       ))}
 
       {isPrimary && (
-        <Html position={[midPoint.x, midPoint.y + 0.25, midPoint.z]} center style={{ pointerEvents: 'none' }}>
+        <Html
+          position={[midPoint.x, midPoint.y + 0.25, midPoint.z]}
+          center
+          style={{ pointerEvents: 'none' }}
+        >
           <div
-            className="whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold shadow-lg backdrop-blur-md"
+            className="whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold shadow-sm backdrop-blur-md"
             style={{
               borderColor: `${beamColor}80`,
-              backgroundColor: 'rgba(7, 11, 20, 0.9)',
-              color: qkvMode ? '#6ee7b7' : '#e2e8f0',
+              backgroundColor: isLight ? 'rgba(255, 255, 255, 0.94)' : 'rgba(7, 11, 20, 0.9)',
+              color: isLight ? '#0f172a' : qkvMode ? '#6ee7b7' : '#e2e8f0',
             }}
           >
             {qkvMode ? `V × ${Math.round(weight * 100)}%` : `${Math.round(weight * 100)}%`}
@@ -200,10 +206,6 @@ function SelfAttentionArc({
   );
 }
 
-/**
- * Individual animated 3D Token Node that smoothly flies between
- * Step A (linear row), Step B (3D embedding coordinates), and Step C (attention arc).
- */
 function AnimatedTokenNode({
   token,
   targetPos,
@@ -214,6 +216,7 @@ function AnimatedTokenNode({
   qkvMode,
   showPosWaves,
   eli12,
+  theme,
   onSelect,
   onHover,
 }: {
@@ -226,6 +229,7 @@ function AnimatedTokenNode({
   qkvMode: boolean;
   showPosWaves: boolean;
   eli12: boolean;
+  theme: ThemeMode;
   onSelect: () => void;
   onHover: (hovered: boolean) => void;
 }) {
@@ -233,6 +237,8 @@ function AnimatedTokenNode({
   const coreRef = useRef<THREE.Mesh>(null);
   const queryRingRef = useRef<THREE.Mesh>(null);
 
+  const palette = SCENE_THEMES[theme];
+  const isLight = theme === 'light';
   const clusterMeta = SEMANTIC_CLUSTERS[token.cluster];
   const color = clusterMeta.color;
 
@@ -241,7 +247,7 @@ function AnimatedTokenNode({
     const t = clock.getElapsedTime();
 
     if (groupRef.current) {
-      const bobY = Math.sin(t * 1.7 + token.index * 0.7) * 0.07;
+      const bobY = Math.sin(t * 1.7 + token.index * 0.7) * 0.065;
       groupRef.current.position.x = THREE.MathUtils.damp(
         groupRef.current.position.x,
         targetPos[0],
@@ -264,32 +270,21 @@ function AnimatedTokenNode({
 
     if (coreRef.current) {
       const targetScale = isSelected
-        ? 1.24
+        ? 1.22
         : isHovered
-          ? 1.15
+          ? 1.14
           : step === 'attention'
-            ? 0.92 + attentionWeight * 0.48
+            ? 0.92 + attentionWeight * 0.45
             : 1.0;
-      const cur = coreRef.current.scale.x;
-      const next = THREE.MathUtils.damp(cur, targetScale, 8, dt);
+      const next = THREE.MathUtils.damp(coreRef.current.scale.x, targetScale, 8, dt);
       coreRef.current.scale.setScalar(next);
 
       if (step === 'embed') {
         coreRef.current.rotation.y += dt * 0.55;
         coreRef.current.rotation.x += dt * 0.25;
       } else {
-        coreRef.current.rotation.y = THREE.MathUtils.damp(
-          coreRef.current.rotation.y,
-          0,
-          6,
-          dt
-        );
-        coreRef.current.rotation.x = THREE.MathUtils.damp(
-          coreRef.current.rotation.x,
-          0,
-          6,
-          dt
-        );
+        coreRef.current.rotation.y = THREE.MathUtils.damp(coreRef.current.rotation.y, 0, 6, dt);
+        coreRef.current.rotation.x = THREE.MathUtils.damp(coreRef.current.rotation.x, 0, 6, dt);
       }
     }
 
@@ -299,24 +294,24 @@ function AnimatedTokenNode({
   });
 
   const isKeyMatch = step === 'attention' && qkvMode && !isSelected && attentionWeight >= 0.09;
-  const activeEmissiveColor =
+  const activeColor =
     step === 'attention' && qkvMode && isSelected
-      ? '#22d3ee'
+      ? palette.cyan
       : isKeyMatch
-        ? '#f59e0b'
+        ? palette.amber
         : color;
 
-  const emissiveIntensity = isSelected
-    ? 1.35
-    : isHovered
-      ? 1.0
-      : step === 'attention'
-        ? 0.22 + attentionWeight * 1.35
-        : 0.55;
+  const emissiveIntensity =
+    (isSelected
+      ? 1.3
+      : isHovered
+        ? 0.95
+        : step === 'attention'
+          ? 0.22 + attentionWeight * 1.25
+          : 0.5) * palette.emissiveScale;
 
   return (
     <group ref={groupRef} position={targetPos}>
-      {/* Main 3D Token Crystal / Chip */}
       <mesh
         ref={coreRef}
         onClick={(e) => {
@@ -339,37 +334,36 @@ function AnimatedTokenNode({
           <boxGeometry args={[0.92, 0.54, 0.28]} />
         )}
         <meshStandardMaterial
-          color={activeEmissiveColor}
-          emissive={activeEmissiveColor}
+          color={activeColor}
+          emissive={activeColor}
           emissiveIntensity={emissiveIntensity}
           roughness={0.22}
-          metalness={0.42}
+          metalness={isLight ? 0.16 : 0.42}
           transparent
-          opacity={step === 'attention' && !isSelected && attentionWeight < 0.06 ? 0.52 : 0.94}
+          opacity={step === 'attention' && !isSelected && attentionWeight < 0.06 ? 0.55 : 0.95}
         />
       </mesh>
 
-      {/* Step A: Positional Encoding Sine-Wave Ring */}
       {step === 'tokenize' && showPosWaves && (
         <PositionalWaveRing
           posIndex={token.index}
           peVector={token.positionalEncoding}
-          color={isSelected ? '#22d3ee' : '#a78bfa'}
+          color={isSelected ? palette.cyan : palette.violet}
           highlighted={isSelected || isHovered}
+          theme={theme}
         />
       )}
 
-      {/* Step C: Query Spotlight Ring */}
       {step === 'attention' && isSelected && (
         <group rotation={[Math.PI / 2, 0, 0]}>
           <mesh ref={queryRingRef}>
             <torusGeometry args={[0.72, 0.032, 12, 40]} />
-            <meshBasicMaterial color="#22d3ee" />
+            <meshBasicMaterial color={palette.cyan} />
           </mesh>
           <mesh>
             <ringGeometry args={[0.78, 0.96, 36]} />
             <meshBasicMaterial
-              color="#22d3ee"
+              color={palette.cyan}
               transparent
               opacity={0.22}
               side={THREE.DoubleSide}
@@ -378,20 +372,18 @@ function AnimatedTokenNode({
         </group>
       )}
 
-      {/* Step C Q/K/V Mode: Gold Key Match Ring */}
       {isKeyMatch && (
         <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, -0.35, 0]}>
           <ringGeometry args={[0.45, 0.56 + attentionWeight * 0.3, 32]} />
           <meshBasicMaterial
-            color="#f59e0b"
+            color={palette.amber}
             transparent
-            opacity={0.35 + attentionWeight * 0.65}
+            opacity={0.35 + attentionWeight * 0.6}
             side={THREE.DoubleSide}
           />
         </mesh>
       )}
 
-      {/* Floating Crisp Token Chip Label */}
       <Html
         position={[0, step === 'embed' ? 0.62 : -0.62, 0.12]}
         center
@@ -401,36 +393,60 @@ function AnimatedTokenNode({
           <div
             className={`whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold backdrop-blur-md transition-all ${
               isSelected
-                ? 'border border-cyan-400/80 bg-cyan-950/90 text-cyan-100 shadow-[0_0_16px_rgba(34,211,238,0.45)]'
+                ? isLight
+                  ? 'border border-sky-400 bg-sky-50 text-sky-900 shadow-sm'
+                  : 'border border-cyan-400/80 bg-cyan-950/90 text-cyan-100 shadow-[0_0_16px_rgba(34,211,238,0.45)]'
                 : isKeyMatch
-                  ? 'border border-amber-400/70 bg-amber-950/85 text-amber-200'
-                  : 'border border-slate-700/70 bg-[#080d18]/88 text-slate-200'
+                  ? isLight
+                    ? 'border border-amber-400 bg-amber-50 text-amber-900'
+                    : 'border border-amber-400/70 bg-amber-950/85 text-amber-200'
+                  : isLight
+                    ? 'border border-slate-200 bg-white/92 text-slate-800 shadow-xs'
+                    : 'border border-slate-700/70 bg-[#080d18]/88 text-slate-200'
             }`}
           >
             {token.text}
           </div>
 
-          {/* Step A: Token ID + Position Badge */}
           {step === 'tokenize' && (
-            <div className="flex items-center gap-1 font-mono text-[9px] text-slate-400">
-              <span className="rounded bg-slate-800/90 px-1 py-0.5 text-cyan-300">
+            <div className="flex items-center gap-1 font-mono text-[9px]">
+              <span
+                className={`rounded px-1 py-0.5 ${
+                  isLight ? 'bg-sky-100 text-sky-800' : 'bg-slate-800/90 text-cyan-300'
+                }`}
+              >
                 #{token.tokenId}
               </span>
-              <span className="rounded bg-violet-950/90 px-1 py-0.5 text-violet-300">
+              <span
+                className={`rounded px-1 py-0.5 ${
+                  isLight ? 'bg-violet-100 text-violet-800' : 'bg-violet-950/90 text-violet-300'
+                }`}
+              >
                 p{token.index}
               </span>
             </div>
           )}
 
-          {/* Step C: Q / K / V Role Badges */}
           {step === 'attention' && qkvMode && isSelected && (
-            <div className="mt-0.5 whitespace-nowrap rounded-full border border-cyan-400/70 bg-cyan-500/20 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-cyan-200">
+            <div
+              className={`mt-0.5 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${
+                isLight
+                  ? 'border-sky-400 bg-sky-100 text-sky-800'
+                  : 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200'
+              }`}
+            >
               {eli12 ? 'Q · Asks Clue' : 'QUERY (Q)'}
             </div>
           )}
 
           {isKeyMatch && (
-            <div className="mt-0.5 whitespace-nowrap rounded-full border border-amber-400/60 bg-amber-500/20 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-amber-200">
+            <div
+              className={`mt-0.5 whitespace-nowrap rounded-full border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                isLight
+                  ? 'border-amber-400 bg-amber-100 text-amber-900'
+                  : 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+              }`}
+            >
               K · {Math.round(attentionWeight * 100)}%
             </div>
           )}
@@ -440,18 +456,20 @@ function AnimatedTokenNode({
   );
 }
 
-/**
- * Translucent Semantic Cluster Nebula Clouds shown in Step B (3D Embedding Space).
- */
 function EmbeddingSpaceBackdrop({
   analysis,
   focusIndex,
   eli12,
+  theme,
 }: {
   analysis: SentenceAnalysis;
   focusIndex: number;
   eli12: boolean;
+  theme: ThemeMode;
 }) {
+  const palette = SCENE_THEMES[theme];
+  const isLight = theme === 'light';
+
   const activeClusters = useMemo(() => {
     const present = new Set<SemanticClusterId>();
     for (const t of analysis.tokens) {
@@ -460,7 +478,6 @@ function EmbeddingSpaceBackdrop({
     return Array.from(present).map((id) => SEMANTIC_CLUSTERS[id]);
   }, [analysis]);
 
-  // Nearest-neighbor lines from the focused token in 3D space
   const neighborLines = useMemo(() => {
     const focused = analysis.tokens[focusIndex];
     if (!focused) return [];
@@ -477,19 +494,17 @@ function EmbeddingSpaceBackdrop({
       .map((item) => ({
         id: item.token.index,
         points: [fVec, item.pos],
-        dist: item.dist,
       }));
   }, [analysis, focusIndex]);
 
   return (
     <group>
-      {/* Subtle 3D Coordinate Axes */}
       <Line
         points={[
           [-5.5, 0, 0],
           [5.5, 0, 0],
         ]}
-        color="#334155"
+        color={palette.axisLine}
         lineWidth={1}
         transparent
         opacity={0.45}
@@ -499,7 +514,7 @@ function EmbeddingSpaceBackdrop({
           [0, -3.5, 0],
           [0, 3.8, 0],
         ]}
-        color="#334155"
+        color={palette.axisLine}
         lineWidth={1}
         transparent
         opacity={0.45}
@@ -509,30 +524,28 @@ function EmbeddingSpaceBackdrop({
           [0, 0, -5],
           [0, 0, 5],
         ]}
-        color="#334155"
+        color={palette.axisLine}
         lineWidth={1}
         transparent
         opacity={0.45}
       />
 
-      {/* Axis Endpoint Hints */}
       <Html position={[5.8, 0, 0]} center style={{ pointerEvents: 'none' }}>
         <span className="font-mono text-[9px] uppercase tracking-widest text-slate-500">
-          {eli12 ? 'Who / Power →' : 'X · Authority / Entity'}
+          {eli12 ? 'Who / Power →' : 'X · Authority'}
         </span>
       </Html>
       <Html position={[0, 4.1, 0]} center style={{ pointerEvents: 'none' }}>
         <span className="font-mono text-[9px] uppercase tracking-widest text-slate-500">
-          {eli12 ? '↑ Descriptions & Places' : 'Y · Abstract / Context'}
+          {eli12 ? '↑ Descriptions & Places' : 'Y · Context'}
         </span>
       </Html>
       <Html position={[0, 0, 5.2]} center style={{ pointerEvents: 'none' }}>
         <span className="font-mono text-[9px] uppercase tracking-widest text-slate-500">
-          {eli12 ? 'Actions →' : 'Z · Motion / Syntax'}
+          {eli12 ? 'Actions →' : 'Z · Motion'}
         </span>
       </Html>
 
-      {/* Translucent Semantic Cluster Clouds */}
       {activeClusters.map((cluster) => (
         <group key={cluster.id} position={cluster.center}>
           <mesh>
@@ -541,7 +554,7 @@ function EmbeddingSpaceBackdrop({
               color={cluster.color}
               wireframe
               transparent
-              opacity={0.14}
+              opacity={isLight ? 0.22 : 0.14}
             />
           </mesh>
           <mesh>
@@ -549,7 +562,7 @@ function EmbeddingSpaceBackdrop({
             <meshBasicMaterial
               color={cluster.color}
               transparent
-              opacity={0.05}
+              opacity={isLight ? 0.08 : 0.05}
               depthWrite={false}
             />
           </mesh>
@@ -557,9 +570,9 @@ function EmbeddingSpaceBackdrop({
             <div
               className="whitespace-nowrap rounded-full border px-2 py-0.5 font-display text-[10px] font-semibold tracking-wide backdrop-blur-sm"
               style={{
-                borderColor: `${cluster.color}44`,
-                backgroundColor: 'rgba(6, 10, 18, 0.72)',
-                color: cluster.color,
+                borderColor: `${cluster.color}55`,
+                backgroundColor: isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(6, 10, 18, 0.72)',
+                color: isLight ? '#1e293b' : cluster.color,
               }}
             >
               {eli12 ? cluster.eli12Label : cluster.label}
@@ -568,12 +581,11 @@ function EmbeddingSpaceBackdrop({
         </group>
       ))}
 
-      {/* Nearest Semantic Neighbor Distance Tethers */}
       {neighborLines.map((line) => (
         <Line
           key={line.id}
           points={line.points}
-          color="#38bdf8"
+          color={palette.cyan}
           lineWidth={1.4}
           dashed
           dashSize={0.18}
@@ -595,51 +607,44 @@ export function InsideBrainScene({
   qkvMode,
   showPosWaves,
   eli12,
+  theme,
   onSelectToken,
   onHoverToken,
 }: InsideBrainSceneProps) {
+  const palette = SCENE_THEMES[theme];
   const tokens = analysis.tokens;
   const count = tokens.length;
   const safeSelected = Math.max(0, Math.min(selectedIndex, count - 1));
   const focusIdx = hoveredIndex !== null ? hoveredIndex : safeSelected;
 
-  // Compute target 3D coordinates for every token based on active BrainStep
   const tokenPositions = useMemo<Array<[number, number, number]>>(() => {
-    const linearSpacing = count > 12 ? 1.06 : 1.24;
+    const linearSpacing = count > 12 ? 1.12 : 1.3;
     const xOffset = -((count - 1) * linearSpacing) / 2;
 
     return tokens.map((tok, i) => {
       if (step === 'tokenize') {
-        // Gentle floating horizontal gallery
         return [xOffset + i * linearSpacing, 0.15, 0];
       }
       if (step === 'embed') {
         return tok.embedding3D;
       }
-      // step === 'attention': wide amphitheater arc so every curved Bézier beam is unobstructed
       const frac = count > 1 ? i / (count - 1) : 0.5;
       const angle = (frac - 0.5) * Math.PI * 0.92;
-      const radiusX = Math.min(6.4, 3.3 + count * 0.26);
-      const radiusZ = 3.0;
-      return [
-        Math.sin(angle) * radiusX,
-        -0.45,
-        -Math.cos(angle) * radiusZ + 2.0,
-      ];
+      const radiusX = Math.min(6.6, 3.4 + count * 0.28);
+      const radiusZ = 3.1;
+      return [Math.sin(angle) * radiusX, -0.4, -Math.cos(angle) * radiusZ + 2.0];
     });
   }, [tokens, count, step]);
 
-  // Attention weights for the focused Query token
   const activeWeights = useMemo(
     () => getAttentionWeightsForToken(analysis, focusIdx, activeHead),
     [analysis, focusIdx, activeHead]
   );
 
-  // Carrier wave connecting tokens horizontally in Step A
   const carrierWavePoints = useMemo(() => {
     if (step !== 'tokenize' || !showPosWaves) return [];
     const pts: THREE.Vector3[] = [];
-    const width = Math.max(8, count * 1.28);
+    const width = Math.max(8, count * 1.24);
     for (let i = 0; i <= 120; i++) {
       const u = i / 120;
       const x = (u - 0.5) * width;
@@ -649,7 +654,6 @@ export function InsideBrainScene({
     return pts;
   }, [step, showPosWaves, count]);
 
-  // Build visible attention beams in Step C
   const attentionBeams = useMemo(() => {
     if (step !== 'attention') return [];
     const queryPos = tokenPositions[focusIdx];
@@ -675,7 +679,6 @@ export function InsideBrainScene({
       }));
     }
 
-    // Multi-Head Overlay: draw top 2 beams from each of the 3 heads in their distinct colors!
     const headIds: Array<'grammar' | 'pronoun' | 'proximity'> = [
       'grammar',
       'pronoun',
@@ -717,27 +720,25 @@ export function InsideBrainScene({
 
   return (
     <group>
-      {/* Step A: Subtle Positional Carrier Sine Ribbon */}
       {step === 'tokenize' && showPosWaves && carrierWavePoints.length > 0 && (
         <Line
           points={carrierWavePoints}
-          color="#a78bfa"
+          color={palette.violet}
           lineWidth={1.6}
           transparent
-          opacity={0.45}
+          opacity={0.48}
         />
       )}
 
-      {/* Step B: 3D Embedding Space Nebulas, Axes & Nearest Neighbor Lines */}
       {step === 'embed' && (
         <EmbeddingSpaceBackdrop
           analysis={analysis}
           focusIndex={focusIdx}
           eli12={eli12}
+          theme={theme}
         />
       )}
 
-      {/* Step C: Self-Attention Curved 3D Bézier Beams */}
       {step === 'attention' &&
         attentionBeams.map((beam) => (
           <SelfAttentionArc
@@ -748,22 +749,21 @@ export function InsideBrainScene({
             color={beam.color}
             qkvMode={qkvMode}
             isPrimary={beam.isPrimary}
+            theme={theme}
             headOffset={beam.headOffset}
           />
         ))}
 
-      {/* Step C: Subtle curved amphitheater guide track */}
       {step === 'attention' && tokenPositions.length > 1 && (
         <Line
           points={tokenPositions.map(([x, y, z]) => [x, y - 0.38, z])}
-          color="#1e293b"
+          color={palette.railNeutral}
           lineWidth={1.4}
           transparent
-          opacity={0.7}
+          opacity={0.75}
         />
       )}
 
-      {/* Animated Token Nodes (shared smoothly across Steps A, B, and C!) */}
       {tokens.map((tok, idx) => (
         <AnimatedTokenNode
           key={`${analysis.id}-${idx}`}
@@ -776,6 +776,7 @@ export function InsideBrainScene({
           qkvMode={qkvMode}
           showPosWaves={showPosWaves}
           eli12={eli12}
+          theme={theme}
           onSelect={() => onSelectToken(idx)}
           onHover={(h) => onHoverToken(h ? idx : null)}
         />
